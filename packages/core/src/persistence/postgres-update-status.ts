@@ -80,12 +80,12 @@ export class PostgresUpdateStatus implements UpdateStatusReader {
     const token = periodStartUtc.toISOString();
     const [ledger, coverage] = await Promise.all([
       this.prisma.$queryRaw<readonly LedgerAggregateRow[]>(Prisma.sql`
-        SELECT s."scope_kind" AS scope_kind, l."status" AS status,
+        SELECT s."subject_kind" AS scope_kind, l."status" AS status,
                COUNT(*)::int AS count, MAX(l."updated_at") AS updated_at
         FROM "ingestion_ledger" l
-        JOIN "ingestion_scope" s ON s."scope_id" = l."scope_id"
+        JOIN "scope_schedule" s ON s."schedule_id" = l."schedule_id"
         WHERE l."period_token" = ${token}
-        GROUP BY s."scope_kind", l."status"
+        GROUP BY s."subject_kind", l."status"
       `),
       this.prisma.$queryRaw<readonly CoverageRow[]>(Prisma.sql`
         SELECT
@@ -132,12 +132,12 @@ export class PostgresUpdateStatus implements UpdateStatusReader {
     const tokens = periods.map((period) => period.periodToken);
     const [ledger, coverage, totalCoverage] = await Promise.all([
       this.prisma.$queryRaw<readonly LedgerAggregateRow[]>(Prisma.sql`
-        SELECT l."period_token" AS period_token, s."scope_kind" AS scope_kind,
+        SELECT l."period_token" AS period_token, s."subject_kind" AS scope_kind,
                l."status" AS status, COUNT(*)::int AS count, MAX(l."updated_at") AS updated_at
         FROM "ingestion_ledger" l
-        JOIN "ingestion_scope" s ON s."scope_id" = l."scope_id"
+        JOIN "scope_schedule" s ON s."schedule_id" = l."schedule_id"
         WHERE l."period_token" IN (${Prisma.join(tokens)})
-        GROUP BY l."period_token", s."scope_kind", l."status"
+        GROUP BY l."period_token", s."subject_kind", l."status"
       `),
       this.prisma.$queryRaw<readonly PeriodCoverageRow[]>(Prisma.sql`
         SELECT "last_seen_period" AS period_token, COUNT(DISTINCT "event_id")::int AS observed

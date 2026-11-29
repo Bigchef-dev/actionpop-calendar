@@ -44,10 +44,9 @@ export class PostgresGroupListing implements GroupListingReader {
     paging: GroupListingPaging,
   ): Promise<GroupListingResult> {
     const where = {
-      scopeKind: 'group',
       mapStatus: 'listed',
-      retrievalStatus: 'active',
       displayName: { not: null },
+      schedule: { is: { retrievalStatus: 'active' } },
       referenceVersion: criteria.referenceVersion,
       ...(criteria.country === undefined ? {} : { countryCode: criteria.country }),
       ...(criteria.department === undefined ? {} : { departmentCode: criteria.department }),
@@ -57,23 +56,23 @@ export class PostgresGroupListing implements GroupListingReader {
     };
 
     const [rows, total] = await Promise.all([
-      this.prisma.ingestionScope.findMany({
+      this.prisma.actionGroup.findMany({
         where,
-        orderBy: [{ displayName: 'asc' }, { scopeId: 'asc' }],
+        orderBy: [{ displayName: 'asc' }, { groupId: 'asc' }],
         skip: paging.offset,
         take: paging.limit,
         select: {
-          scopeId: true,
+          groupId: true,
           displayName: true,
           countryCode: true,
           departmentCode: true,
           departmentName: true,
           communeId: true,
           communeName: true,
-          location: { select: { geoPoint: { select: { latitude: true, longitude: true } } } },
+          location: { select: { latitude: true, longitude: true } },
         },
       }),
-      this.prisma.ingestionScope.count({ where }),
+      this.prisma.actionGroup.count({ where }),
     ]);
 
     return {
@@ -87,7 +86,7 @@ export class PostgresGroupListing implements GroupListingReader {
 }
 
 interface ListingRow {
-  readonly scopeId: string;
+  readonly groupId: string;
   readonly displayName: string | null;
   readonly countryCode: string | null;
   readonly departmentCode: string | null;
@@ -95,22 +94,23 @@ interface ListingRow {
   readonly communeId: string | null;
   readonly communeName: string | null;
   readonly location: {
-    readonly geoPoint: { readonly latitude: unknown; readonly longitude: unknown } | null;
+    readonly latitude: unknown;
+    readonly longitude: unknown;
   } | null;
 }
 
 function toItem(row: ListingRow): GroupListingItem {
   return {
-    id: row.scopeId,
+    id: row.groupId,
     name: row.displayName ?? '',
     countryCode: row.countryCode,
     departmentCode: row.departmentCode,
     departmentName: row.departmentName,
     communeId: row.communeId,
     communeName: row.communeName,
-    latitude: toNumber(row.location?.geoPoint?.latitude),
-    longitude: toNumber(row.location?.geoPoint?.longitude),
-    calendar: groupCalendar(row.scopeId),
+    latitude: toNumber(row.location?.latitude),
+    longitude: toNumber(row.location?.longitude),
+    calendar: groupCalendar(row.groupId),
   };
 }
 

@@ -4,6 +4,7 @@ import { normalizeGeographicName } from '../../packages/core/src/domain/geograph
 import { PostgresCalendarDatasetRepository } from '../../packages/core/src/persistence/postgres-calendar-repository.js';
 import type { PublishedEvent } from '../../packages/core/src/models/event.interface.js';
 import { startIntegrationPostgres, truncateGeographicReference } from './postgres-setup.js';
+import { seedCommune } from './reference-fixtures.js';
 
 const harness = await startIntegrationPostgres({ schema: 'test_geographic_enrichment' });
 const repository = new PostgresCalendarDatasetRepository(harness.prisma);
@@ -36,16 +37,14 @@ async function seedReference(version = 'communes-test-v1'): Promise<string> {
   await harness.prisma.departmentReference.create({
     data: { versionId: version, code: '69', name: 'Rhône', communeCount: 1 },
   });
-  await harness.prisma.communeReference.create({
-    data: {
-      versionId: version,
-      inseeCode: '69123',
-      name: 'Lyon',
-      normalizedName: normalizeGeographicName('Lyon'),
-      pronounFreeNormalizedName: normalizeGeographicName('Lyon'),
-      postalCodes: ['69001', '69002'],
-      departmentCode: '69',
-    },
+  await seedCommune(harness.prisma, {
+    versionId: version,
+    inseeCode: '69123',
+    name: 'Lyon',
+    normalizedName: normalizeGeographicName('Lyon'),
+    pronounFreeNormalizedName: normalizeGeographicName('Lyon'),
+    postalCodes: ['69001', '69002'],
+    departmentCode: '69',
   });
   return version;
 }

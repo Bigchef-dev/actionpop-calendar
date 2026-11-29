@@ -89,7 +89,7 @@ describe('PostgresCalendarEventQuery with an EPCI scope', () => {
 
     expect(received[0]?.where).toMatchObject({
       eventType: { in: ['tractage'] },
-      groupLinks: { some: { scopeId: { in: ['group-1'] } } },
+      groupLinks: { some: { groupId: { in: ['group-1'] } } },
     });
   });
 

@@ -14,14 +14,22 @@ export interface ActiveScope {
  */
 export async function activeScopes(client: RegistryClient): Promise<readonly ActiveScope[]> {
   const rows = await client.$queryRaw<{ scope_id: string; scope_kind: string }[]>(Prisma.sql`
-    SELECT "scope_id", "scope_kind" FROM "ingestion_scope"
-    WHERE "retrieval_status" = 'active'
+    SELECT "group_id" AS scope_id, 'group' AS scope_kind
+    FROM "scope_schedule"
+    WHERE "subject_kind" = 'group' AND "retrieval_status" = 'active' AND "group_id" IS NOT NULL
+    UNION ALL
+    SELECT "event_scope_id" AS scope_id, 'event' AS scope_kind
+    FROM "scope_schedule"
+    WHERE "subject_kind" = 'event' AND "retrieval_status" = 'active' AND "event_scope_id" IS NOT NULL
+    UNION ALL
+    SELECT "map_key" AS scope_id, 'map' AS scope_kind
+    FROM "scope_schedule"
+    WHERE "subject_kind" = 'map' AND "retrieval_status" = 'active' AND "map_key" IS NOT NULL
     ORDER BY "scope_id" ASC
   `);
   return rows.map((row) => ({
     scopeId: row.scope_id,
-    scopeKind:
-      row.scope_kind === 'map' ? 'map' : row.scope_kind === 'event' ? 'event' : 'group',
+    scopeKind: row.scope_kind === 'map' ? 'map' : row.scope_kind === 'event' ? 'event' : 'group',
   }));
 }
 
@@ -35,11 +43,11 @@ export async function countEventScopes(client: RegistryClient): Promise<EventSco
   const rows = await client.$queryRaw<{ pending: bigint; active: bigint; retired: bigint }[]>(
     Prisma.sql`
       SELECT
-        count(*) FILTER (WHERE "retrieval_status" = 'pending') AS pending,
-        count(*) FILTER (WHERE "retrieval_status" = 'active') AS active,
-        count(*) FILTER (WHERE "retrieval_status" = 'retired') AS retired
-      FROM "ingestion_scope"
-      WHERE "scope_kind" = 'event'
+        count(*) FILTER (WHERE schedule."retrieval_status" = 'pending') AS pending,
+        count(*) FILTER (WHERE schedule."retrieval_status" = 'active') AS active,
+        count(*) FILTER (WHERE schedule."retrieval_status" = 'retired') AS retired
+      FROM "event_scope" AS event_scope
+      JOIN "scope_schedule" AS schedule ON schedule."event_scope_id" = event_scope."event_scope_id"
     `,
   );
   const row = rows[0];

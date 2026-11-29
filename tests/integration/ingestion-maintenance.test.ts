@@ -70,9 +70,19 @@ describe('ingestion maintenance', () => {
     });
     await prisma.ingestionLedger.createMany({
       data: [
-        { jobId: 'group-job', scopeId: 'group-1', periodToken: PERIOD, status: 'succeeded' },
-        { jobId: 'event-job', scopeId: 'event-1', periodToken: PERIOD, status: 'failed' },
-        { jobId: 'map-job', scopeId: 'map-discovery', periodToken: PERIOD, status: 'succeeded' },
+        {
+          jobId: 'group-job',
+          scheduleId: 'group:group-1',
+          periodToken: PERIOD,
+          status: 'succeeded',
+        },
+        { jobId: 'event-job', scheduleId: 'event:event-1', periodToken: PERIOD, status: 'failed' },
+        {
+          jobId: 'map-job',
+          scheduleId: 'map:map-discovery',
+          periodToken: PERIOD,
+          status: 'succeeded',
+        },
       ],
     });
 

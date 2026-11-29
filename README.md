@@ -292,7 +292,7 @@ are guaranteed to use the same database. `pnpm prisma:migrate:status` reports pe
 migrations when Studio shows an empty or missing table.
 
 After a schema change, the database and the generated client must both follow it:
-`relation "ingestion_scope" does not exist` means migrations were not applied, and
+`relation "scope_schedule" does not exist` means migrations were not applied, and
 `Cannot read properties of undefined (reading 'findMany')` means the client was not
 regenerated. The API and worker refuse to start in either case and name the fix;
 `pnpm prisma:generate` then `pnpm prisma:migrate` (or `pnpm db:setup`) resolves both.
@@ -481,15 +481,17 @@ Install the dashboards and alerts by following
 automated baseline scan runs on every pull request touching the application or `infra/`, and fails
 the build on a high-severity finding.
 
-docker inspect actionpop-postgres-1 --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}: {{.IPAddress}} {{end}}'
-docker inspect actionpop-redis-1 --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}: {{.IPAddress}} {{end}}'
+### Running several workers locally
 
-ssh -N -L 5432:172.20.0.2:5432 -L 6379:172.20.0.3:6379 debian@aaronlem.ovh -v
+Postgres and Redis are private to the stack's Docker network, so a local worker reaches them
+through an SSH tunnel to the VPS. `scripts/dev-workers.sh` reads their private addresses on the
+VPS, opens the tunnel, and starts `n` workers with consecutive health ports starting at `8881`:
 
-WORKER_HEALTH_PORT=8881 pnpm --filter @actionpop/worker dev &
-WORKER_HEALTH_PORT=8882 pnpm --filter @actionpop/worker dev &
-WORKER_HEALTH_PORT=8883 pnpm --filter @actionpop/worker dev &
-WORKER_HEALTH_PORT=8884 pnpm --filter @actionpop/worker dev &
-WORKER_HEALTH_PORT=8885 pnpm --filter @actionpop/worker dev &
-WORKER_HEALTH_PORT=8886 pnpm --filter @actionpop/worker dev &
-WORKER_HEALTH_PORT=8887 pnpm --filter @actionpop/worker dev &
+```bash
+pnpm dev:workers 3     # WORKER_HEALTH_PORT=8881, 8882, 8883
+```
+
+Postgres and Redis must be running on the VPS. `Ctrl-C` closes every worker and the tunnel.
+Settings: `VPS_HOST` (default `aaronlem.ovh`), `VPS_USER` (default `debian`),
+`WORKER_HEALTH_PORT_BASE` (default `8881`), and `PG_LOCAL_PORT` / `REDIS_LOCAL_PORT`
+(default `5432` / `6379`, change them to run beside an existing tunnel).

@@ -1,6 +1,8 @@
 import { diffAttribution } from '../groups/attribution-reconciliation.js';
 import { normalizeScopeIdentity, toObservedGroups } from '../groups/observed-groups.js';
 import type { PublishedEvent } from '../models/event.interface.js';
+import type { ScopeKind } from '../scopes/scope-kind.js';
+import { scheduleIdForScope } from '../scopes/scope-schedule-id.js';
 import type { RegistryClient, ScopeIdLookup } from './postgres-group-registry.js';
 
 export interface AttributionWriteResult {
@@ -26,18 +28,20 @@ export async function writeEventAttribution(
   observingScopeId: string,
   periodToken: string,
   scopeIds: ScopeIdLookup,
+  observingScopeKind: ScopeKind = 'group',
 ): Promise<AttributionWriteResult> {
+  const observedViaScheduleId = scheduleIdForScope(observingScopeId, observingScopeKind);
   const { groups } = toObservedGroups(event.groups ?? []);
   const stated = [
     ...new Set(groups.map((group) => scopeIds.get(normalizeScopeIdentity(group.id)) ?? group.id)),
   ];
 
   const previous = await transaction.eventGroupLink.findMany({
-    where: { eventId: event.sourceEventId, observedViaScopeId: observingScopeId },
-    select: { scopeId: true },
+    where: { eventId: event.sourceEventId, observedViaScheduleId },
+    select: { groupId: true },
   });
   const diff = diffAttribution(
-    previous.map((link) => link.scopeId),
+    previous.map((link) => link.groupId),
     stated,
   );
 
@@ -48,8 +52,8 @@ export async function writeEventAttribution(
           await transaction.eventGroupLink.deleteMany({
             where: {
               eventId: event.sourceEventId,
-              observedViaScopeId: observingScopeId,
-              scopeId: { in: [...diff.toRemove] },
+              observedViaScheduleId,
+              groupId: { in: [...diff.toRemove] },
             },
           })
         ).count;
@@ -59,10 +63,10 @@ export async function writeEventAttribution(
       ? 0
       : (
           await transaction.eventGroupLink.createMany({
-            data: diff.toAdd.map((scopeId) => ({
+            data: diff.toAdd.map((groupId) => ({
               eventId: event.sourceEventId,
-              scopeId,
-              observedViaScopeId: observingScopeId,
+              groupId,
+              observedViaScheduleId,
             })),
             skipDuplicates: true,
           })
@@ -70,11 +74,14 @@ export async function writeEventAttribution(
 
   await transaction.eventObservation.upsert({
     where: {
-      eventId_viaScopeId: { eventId: event.sourceEventId, viaScopeId: observingScopeId },
+      eventId_viaScheduleId: {
+        eventId: event.sourceEventId,
+        viaScheduleId: observedViaScheduleId,
+      },
     },
     create: {
       eventId: event.sourceEventId,
-      viaScopeId: observingScopeId,
+      viaScheduleId: observedViaScheduleId,
       statedGroupCount: stated.length,
       firstSeenPeriod: periodToken,
       lastSeenPeriod: periodToken,

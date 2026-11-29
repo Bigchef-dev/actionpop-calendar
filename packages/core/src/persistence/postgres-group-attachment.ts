@@ -33,22 +33,22 @@ export async function selectAttachmentCandidates(
   version: string,
   staleBefore: Date,
 ): Promise<readonly EnrichmentCandidate[]> {
-  const rows = await client.$queryRaw<{ scope_id: string }[]>(Prisma.sql`
-    SELECT scope."scope_id"
-    FROM "ingestion_scope" AS scope
-    WHERE scope."scope_kind" = 'group'
-      AND scope."map_status" = 'listed'
-      AND scope."retrieval_status" = 'active'
+  const rows = await client.$queryRaw<{ group_id: string }[]>(Prisma.sql`
+    SELECT group_row."group_id"
+    FROM "action_group" AS group_row
+    JOIN "scope_schedule" AS schedule ON schedule."group_id" = group_row."group_id"
+    WHERE group_row."map_status" = 'listed'
+      AND schedule."retrieval_status" = 'active'
       AND (
-        scope."geographic_status" IS NULL
-        OR scope."reference_version" IS DISTINCT FROM ${version}::text
-        OR scope."enriched_at" IS NULL
-        OR scope."enriched_at" < ${staleBefore}::timestamptz
+        group_row."geographic_status" IS NULL
+        OR group_row."reference_version" IS DISTINCT FROM ${version}::text
+        OR group_row."enriched_at" IS NULL
+        OR group_row."enriched_at" < ${staleBefore}::timestamptz
       )
-    ORDER BY scope."scope_id" ASC
+    ORDER BY group_row."group_id" ASC
   `);
 
-  return rows.map((row) => ({ scopeId: row.scope_id }));
+  return rows.map((row) => ({ scopeId: row.group_id }));
 }
 
 export async function persistAttachments(
@@ -74,7 +74,7 @@ export async function persistAttachments(
     );
 
     await client.$executeRaw(Prisma.sql`
-      UPDATE "ingestion_scope" AS scope SET
+      UPDATE "action_group" AS group_row SET
         "country_code" = incoming."country_code",
         "commune_id" = incoming."commune_id",
         "commune_name" = incoming."commune_name",
@@ -89,7 +89,7 @@ export async function persistAttachments(
         "department_name", "reference_version", "geographic_status",
         "geographic_diagnostics", "enriched_at"
       )
-      WHERE scope."scope_id" = incoming."scope_id"
+      WHERE group_row."group_id" = incoming."scope_id"
     `);
   }
 }

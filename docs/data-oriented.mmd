@@ -2,137 +2,201 @@ erDiagram
     direction TB
 
     %% =========================================================
-    %% COUCHE 1 : RACINES & ORCHESTRATION (NIVEAU HAUT)
+    %% Model integrity (feature 012)
+    %% Every entity below is declared in prisma/schema.prisma. Every foreign key in the
+    %% implementation appears as one relationship below, and every relationship below
+    %% exists as a foreign key. `pnpm schema:parity` fails on any divergence.
+    %% ingestion_scope, scope_key and geo_point no longer exist: group identity, event
+    %% ingestion scope and scheduling state are separate concerns, and coordinates are
+    %% columns of the place.
     %% =========================================================
 
     PROCESSING_PERIOD {
-        string period_token PK "UTC slot identity"
+        string period_token PK
         datetime period_start_utc
         datetime period_end_utc
     }
 
-    INGESTION_SCOPE {
-        string scope_id PK "group id, or event id for an event scope"
-        string scope_key "lower(trim(scope_id))"
-        string scope_kind "group | event"
+    ACTION_GROUP {
+        string group_id PK "published group identity"
         string display_name
-        string discovery_source "directory | event_payload"
-        string map_status "listed inactive unlisted removed not_applicable"
-        string retrieval_status "pending active stopped_inactive stopped_unknown retired"
-        datetime event_ends_at "event scopes only"
-        string scope_type "group only"
-        int source_subtype "group only"
-        boolean certified "group only"
-        string location_id FK "group only"
-        string source_link "group only"
-        string source_filter "group only"
+        string map_status "listed inactive unlisted removed"
+        string country_code
+        string department_code
+        string commune_id
+        string reference_version
     }
 
-    %% =========================================================
-    %% COUCHE 2 : INTERMÉDIAIRES, JOBS & NIVEAUX DÉPARTEMENTAUX
-    %% =========================================================
-
-    DEPARTEMENT {
-        string code_departement PK
-        string nom
-        string code_region FK
+    EVENT_SCOPE {
+        string event_scope_id PK "source event id"
+        datetime event_ends_at
     }
 
-    %% =========================================================
-    %% COUCHE 3 : TRAÇABILITÉ, ENTITÉS LOCALES & ADRESSES
-    %% =========================================================
-
-
+    SCOPE_SCHEDULE {
+        string schedule_id PK "group:<key> event:<key> map:map-discovery"
+        string subject_kind "group event map"
+        string group_id FK
+        string event_scope_id FK
+        string map_key
+        string discovery_source
+        string retrieval_status
+        datetime stopped_at
+        string stopped_reason
+    }
 
     LOCATION_RECORD {
-        string location_id PK "location event/group id"
-        string owner_type "EVENT or GROUP"
-        string name
-        string address1
-        string address2
+        string location_id PK
+        string group_id FK "exactly one owner"
+        string event_id FK "exactly one owner"
         string zip
         string city
-        string full_address
-        string short_address
-        string static_map_url
+        decimal latitude "optional complete pair"
+        decimal longitude "optional complete pair"
     }
-
-    GEO_POINT {
-        string location_id PK, FK
-        string type "Point"
-        decimal longitude "-180..180"
-        decimal latitude "-90..90"
-    }
-
-    COMMUNE {
-        string code_insee PK
-        string nom
-        string code_postal
-        string id_epci FK
-        string code_departement FK
-    }
-
-    %% =========================================================
-    %% COUCHE 4 : L'ÉVÉNEMENT (AGRÉGAT CENTRAL)
-    %% =========================================================
 
     EVENT_RECORD {
         string source_event_id PK
         string content_hash
         int sequence
-        string status "ACTIVE CANCELLED"
+        string status
         datetime start_time
         datetime end_time
-        string event_type "tractage, boitage, etc."
-        string timezone "Europe/Paris"
-        string summary
-        string location_id FK
-        string code_insee FK "Lien vers la COMMUNE"
-        string source_url
-        string last_seen_period FK
-        datetime updated_at
+        string group_attribution
     }
-
-    %% =========================================================
-    %% COUCHE 5 : TABLES DE LIAISON (PIVOTS N:M, NIVEAU BAS)
-    %% =========================================================
 
     EVENT_GROUP_LINK {
-        string event_id PK, FK
-        string scope_id PK, FK
+        string event_id PK
+        string group_id PK
+        string observed_via_schedule_id PK
     }
 
-    EVENT_CIRCO_LINK {
-        string event_id PK, FK
-        string id_circo PK, FK
+    EVENT_OBSERVATION {
+        string event_id PK
+        string via_schedule_id PK
+        int stated_group_count
     }
 
-    EVENT_ARRONDISSEMENT_LINK {
-        string event_id PK, FK
-        string code_insee_ar PK, FK
+    SUBSCRIPTION {
+        string id PK
+        string group_id FK
+        string event_id FK
     }
 
-    %% =========================================================
-    %% RELATIONS (FLUX DESCENDANT STRICT PARENT -> ENFANT)
-    %% =========================================================
+    CALENDAR_SNAPSHOT {
+        string snapshot_id PK
+        string group_id FK
+        int revision
+    }
 
-    %% 1. Pipeline Ingestion & Cache (Gauche)
+    INGESTION_LEDGER {
+        string job_id PK
+        string schedule_id FK
+        string period_token FK
+        string status
+    }
 
+    INGESTION_CYCLE_METRIC {
+        string period_token PK
+        string metric PK
+        int value
+    }
 
-    %% 2. Adresses & Géolocalisation brute (Centre-Gauche)
-    INGESTION_SCOPE |o--o| LOCATION_RECORD : group_location
-    LOCATION_RECORD ||--o| GEO_POINT : coordinates
-    EVENT_RECORD ||--|| LOCATION_RECORD : event_location
+    EVENT_TYPE_REFERENCE {
+        string value PK
+        datetime first_seen_at
+        string source
+    }
 
-    %% 3. Référentiel Administratif (Droite)
-    REGION ||--o{ DEPARTEMENT : composes
-    DEPARTEMENT ||--o{ COMMUNE : contains
-    COMMUNE ||--o{ ARRONDISSEMENT : divides
+    GEOGRAPHIC_REFERENCE_VERSION {
+        string version PK
+        string status
+        string checksum
+    }
 
-    %% 4. Rattachement de l'Événement (Centre)
+    DEPARTMENT_REFERENCE {
+        string version_id PK
+        string code PK
+        string name
+    }
+
+    COMMUNE_REFERENCE {
+        string version_id PK
+        string insee_code PK
+        string department_code FK
+        string name
+        int population
+    }
+
+    POSTAL_CODE_REFERENCE {
+        string version_id PK
+        string code PK
+    }
+
+    COMMUNE_POSTAL_CODE {
+        string version_id PK
+        string commune_id PK
+        string postal_code PK
+    }
+
+    EPCI_REFERENCE {
+        string version_id PK
+        string epci_id PK
+        string name
+        string kind
+    }
+
+    EPCI_MEMBERSHIP {
+        string version_id PK
+        string epci_id PK
+        string commune_id PK
+        string quality
+    }
+
+    CONSTITUENCY_REFERENCE {
+        string version_id PK
+        string code PK
+        string department_code FK
+        string name
+    }
+
+    EVENT_CONSTITUENCY_LINK {
+        string event_id PK
+        string version_id PK
+        string constituency_code FK
+    }
+
+    MAP_EVENT_OBSERVATION {
+        string event_id PK
+        datetime next_reconcile_at
+    }
+
+    ACTION_GROUP ||--o| SCOPE_SCHEDULE : schedules
+    EVENT_SCOPE ||--o| SCOPE_SCHEDULE : schedules
+    ACTION_GROUP ||--o| LOCATION_RECORD : owns_place
+    EVENT_RECORD ||--o| LOCATION_RECORD : owns_place
     PROCESSING_PERIOD ||--o{ EVENT_RECORD : last_seen
-    COMMUNE ||--o{ EVENT_RECORD : hosts
-
-    %% 5. Tables de Liaison N:M (Bas du diagramme)
-    INGESTION_SCOPE ||--o{ EVENT_GROUP_LINK : organizes
-    EVENT_RECORD ||--|{ EVENT_GROUP_LINK : belongs_to
+    EVENT_RECORD ||--o{ EVENT_GROUP_LINK : co_organises
+    ACTION_GROUP ||--o{ EVENT_GROUP_LINK : participates
+    SCOPE_SCHEDULE ||--o{ EVENT_GROUP_LINK : observed_via
+    EVENT_RECORD ||--o{ EVENT_OBSERVATION : observed
+    SCOPE_SCHEDULE ||--o{ EVENT_OBSERVATION : via
+    ACTION_GROUP ||--o{ SUBSCRIPTION : subscribed
+    EVENT_RECORD ||--o{ SUBSCRIPTION : event
+    ACTION_GROUP ||--o{ CALENDAR_SNAPSHOT : snapshot
+    SCOPE_SCHEDULE ||--o{ INGESTION_LEDGER : ledger
+    PROCESSING_PERIOD ||--o{ INGESTION_LEDGER : period
+    PROCESSING_PERIOD ||--o{ INGESTION_CYCLE_METRIC : metrics
+    GEOGRAPHIC_REFERENCE_VERSION ||--o{ DEPARTMENT_REFERENCE : departments
+    GEOGRAPHIC_REFERENCE_VERSION ||--o{ COMMUNE_REFERENCE : communes
+    DEPARTMENT_REFERENCE ||--o{ COMMUNE_REFERENCE : contains
+    GEOGRAPHIC_REFERENCE_VERSION ||--o{ POSTAL_CODE_REFERENCE : postal_codes
+    GEOGRAPHIC_REFERENCE_VERSION ||--o{ COMMUNE_POSTAL_CODE : postal_links
+    COMMUNE_REFERENCE ||--o{ COMMUNE_POSTAL_CODE : postal_codes
+    POSTAL_CODE_REFERENCE ||--o{ COMMUNE_POSTAL_CODE : communes
+    GEOGRAPHIC_REFERENCE_VERSION ||--o{ EPCI_REFERENCE : epcis
+    GEOGRAPHIC_REFERENCE_VERSION ||--o{ EPCI_MEMBERSHIP : memberships
+    EPCI_REFERENCE ||--o{ EPCI_MEMBERSHIP : members
+    GEOGRAPHIC_REFERENCE_VERSION ||--o{ CONSTITUENCY_REFERENCE : constituencies
+    DEPARTMENT_REFERENCE ||--o{ CONSTITUENCY_REFERENCE : contains
+    EVENT_RECORD ||--o{ EVENT_CONSTITUENCY_LINK : located_in
+    CONSTITUENCY_REFERENCE ||--o{ EVENT_CONSTITUENCY_LINK : events

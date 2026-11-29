@@ -1,4 +1,4 @@
-import { parseResetTarget, type ResetTarget } from './maintenance-targets.js';
+import { ALL_RESET_TARGETS, parseResetTarget, type ResetTarget } from './maintenance-targets.js';
 
 export type CliCommand =
   | { readonly kind: 'help' }
@@ -16,8 +16,9 @@ export function usageText(): string {
   return [
     'Usage:',
     '  worker-cli map:run [--json]',
-    '  worker-cli reset --target <groups,events,map> [--yes] [--json]',
+    '  worker-cli reset [--target <groups,events,map|all>] [--yes] [--json]',
     '',
+    'reset cible groups, events et map par défaut.',
     'reset est un dry-run par défaut : ajoutez --yes pour appliquer.',
   ].join('\n');
 }
@@ -26,17 +27,18 @@ function takeTargets(raw: string | undefined): ResetTarget[] {
   if (raw === undefined || raw.trim() === '') {
     throw new CliUsageError('--target requires at least one of: groups, events, map');
   }
-  return raw
+  const values = raw
     .split(',')
     .map((value) => value.trim())
-    .filter((value) => value !== '')
-    .map((value) => {
-      try {
-        return parseResetTarget(value);
-      } catch (error) {
-        throw new CliUsageError(error instanceof Error ? error.message : String(error));
-      }
-    });
+    .filter((value) => value !== '');
+  if (values.some((value) => value.toLowerCase() === 'all')) return [...ALL_RESET_TARGETS];
+  return values.map((value) => {
+    try {
+      return parseResetTarget(value);
+    } catch (error) {
+      throw new CliUsageError(error instanceof Error ? error.message : String(error));
+    }
+  });
 }
 
 /**
@@ -76,10 +78,12 @@ export function parseCliArgs(argv: readonly string[]): CliCommand {
     return { kind: 'map:run', json };
   }
   if (command === 'reset') {
-    if (targets.length === 0) {
-      throw new CliUsageError('reset requires --target groups, events and/or map');
-    }
-    return { kind: 'reset', targets: [...new Set(targets)], apply, json };
+    return {
+      kind: 'reset',
+      targets: targets.length === 0 ? [...ALL_RESET_TARGETS] : [...new Set(targets)],
+      apply,
+      json,
+    };
   }
   throw new CliUsageError(`unknown command "${command}"`);
 }

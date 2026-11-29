@@ -29,7 +29,7 @@ describe('runPreflight', () => {
 
   it('asks for migrations when the database is reachable but behind', () => {
     const description = describeDependencyFailures([
-      { name: 'postgres schema', message: 'missing tables ingestion_scope' },
+      { name: 'postgres schema', message: 'missing tables scope_schedule' },
     ]);
 
     expect(description).toContain('pnpm prisma:migrate');

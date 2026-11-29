@@ -103,11 +103,12 @@ numbered folder and mostly contains the same artifacts:
 
 #### B. Ingestion, attribution and discovery
 
-| ID                                         | Title                                                 | Status      | Owns                                                                                                                               | Depends on |
-| ------------------------------------------ | ----------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| [004](004-event-group-attribution/spec.md) | Reliable Event–Group Attribution During Ingestion     | Implemented | Source-stated group attribution, unlisted-group registration, group lifecycle (`pending → active → stopped_*`), operator reporting | 001, 002   |
-| [005](005-event-ingestion-scopes/spec.md)  | Dedicated Ingestion for Events Without a Stated Group | Implemented | Second scope kind (`event`), `ingestion_scope` identity `(scope_kind, scope_key)`, event-detail ingestion                          | 004        |
-| [006](006-map-event-discovery/spec.md)     | Map Event Discovery and Detail Resolution             | Implemented | `GET /carte/liste_evenements/` read, map scope, `map_event_observation` fingerprints, gap-filling selection                        | 002, 005   |
+| ID                                            | Title                                                 | Status      | Owns                                                                                                                                | Depends on         |
+| --------------------------------------------- | ----------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| [004](004-event-group-attribution/spec.md)    | Reliable Event–Group Attribution During Ingestion     | Implemented | Source-stated group attribution, unlisted-group registration, group lifecycle (`pending → active → stopped_*`), operator reporting  | 001, 002           |
+| [005](005-event-ingestion-scopes/spec.md)     | Dedicated Ingestion for Events Without a Stated Group | Implemented | Second scope kind (`event`), `ingestion_scope` identity `(scope_kind, scope_key)`, event-detail ingestion                           | 004                |
+| [006](006-map-event-discovery/spec.md)        | Map Event Discovery and Detail Resolution             | Implemented | `GET /carte/liste_evenements/` read, map scope, `map_event_observation` fingerprints, gap-filling selection                         | 002, 005           |
+| [012](012-ingestion-schema-integrity/spec.md) | Ingestion and Geographic Data Model Integrity         | Proposed    | Declared entities and relationships, scope identity separation, place ownership, postal-code N:M, arrondissement/constituency links | 002, 004, 005, 010 |
 
 #### C. Geography and filtering
 
@@ -155,6 +156,7 @@ numbered folder and mostly contains the same artifacts:
 | 009  |  ✓   |  ✓   |   ✓   |    ✓     |      ✓      |     4     |     ✓      |     ✓     | 71 / 71         |
 | 010  |  ✓   |  ✓   |   ✓   |    ✓     |      ✓      |     1     |     ✓      |     ✓     | 41 / 41         |
 | 011  |  ✓   |  ✓   |   ✓   |    ✓     |      ✓      |     1     |     ✓      |     ✓     | 56 / 56         |
+| 012  |  ✓   |  ✓   |   —   |    ✓     |      ✓      |     2     |     ✓      |     ✓     | —               |
 
 ---
 
@@ -291,6 +293,7 @@ Hard dependencies (a later spec assumes the earlier behaviour exists):
 | 008  | 002 commune reference, 007 subject-search contract                   |
 | 009  | 001 infra, 003/007/008 published surface                             |
 | 011  | 001 ingestion cycles, 007 public experience, 009 operational metrics |
+| 012  | 002 geography, 004 attribution, 005 event scopes, 010 group listing  |
 
 ---
 

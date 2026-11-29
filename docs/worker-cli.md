@@ -22,7 +22,7 @@ un worker démarré :
 2. sélectionne les événements à rafraîchir (`selectGapCandidates`), crée les scopes
    événement manquants et marque les demandes ;
 3. écrit le ledger sous l'identité canonique `scope carte + période`, la même que le
-   dispatcher périodique utilise pour dédupliquer une période déjà traitée.
+   dispatcher périodique utilise pour éviter de rejouer une période déjà traitée.
 
 La commande ignore volontairement `INGESTION_MAP_DISCOVERY_ENABLED` et le statut de
 planification du scope : l'action explicite s'exécute, mais ne réactive ni ne désactive
@@ -44,7 +44,9 @@ Remet à zéro l'état « visité » pour les cibles choisies. Un groupe ou un �
 existe : le dispatcher le considère alors comme déjà traité pour la période.
 
 ```bash
-pnpm worker:cli reset --target groups
+pnpm worker:cli reset                              # dry-run des trois cibles
+pnpm worker:cli reset --yes                        # applique le reset complet
+pnpm worker:cli reset --target groups --yes
 pnpm worker:cli reset --target groups,events --yes
 pnpm worker:cli reset --target map --yes --json
 ```
@@ -64,6 +66,7 @@ pnpm worker:cli reset --target map --yes --json
 | `events` | scopes événement `active` → `pending`, ledger de la période supprimé, jobs retirés            |
 | `map`    | jobs/ledger carte de la période, scope carte réactivé, **toutes** les demandes carte oubliées |
 
+Un `reset` sans `--target` cible `groups`, `events` et `map` (équivalent à `--target all`).
 `map` remet toujours à `NULL` `last_requested_at`, `last_outcome` et `next_reconcile_at`
 des `map_event_observation` : le prochain passage réévalue la fraîcheur et redemande les
 événements. La liste observée elle-même est conservée.
@@ -103,6 +106,10 @@ reset.
 écrits sur stderr, donc `… --json 2>/dev/null` reste du JSON pur.
 
 ## Précautions
+
+Avant toute migration du modèle (feature 012), lancer `pnpm schema:audit -- --json` et
+`pnpm schema:parity` : la CLI cible les mêmes scopes, désormais répartis entre
+`action_group`, `event_scope` et `scope_schedule`.
 
 - La redécouverte est volontairement progressive : les scopes repassent `pending` et la
   promotion existante les réactive par lots (`INGESTION_MAX_NEW_GROUPS_PER_CYCLE`), pour

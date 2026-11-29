@@ -59,7 +59,9 @@ export async function closePostgres(client: PrismaClient): Promise<void> {
 
 /** Tables the runtime reads or writes; a missing one means migrations were not applied. */
 export const REQUIRED_TABLES: readonly string[] = [
-  'ingestion_scope',
+  'action_group',
+  'event_scope',
+  'scope_schedule',
   'event_record',
   'event_group_link',
   'event_observation',
@@ -68,11 +70,13 @@ export const REQUIRED_TABLES: readonly string[] = [
   'ingestion_cycle_metric',
   'ingestion_ledger',
   'location_record',
-  'geo_point',
   'subscription',
   'geographic_reference_version',
   'commune_reference',
   'department_reference',
+  'postal_code_reference',
+  'commune_postal_code',
+  'constituency_reference',
   'event_type_reference',
 ];
 
@@ -94,10 +98,10 @@ export async function checkPostgresSchema(client: PrismaClient): Promise<void> {
   // The generated client is checked first: without the delegate nothing else can run.
   // The assertion is the only way to detect a stale generation at runtime, and it stays
   // at this single boundary.
-  const staleClient = (client as Partial<PrismaClient>).ingestionScope === undefined;
+  const staleClient = (client as Partial<PrismaClient>).actionGroup === undefined;
   if (staleClient) {
     problems.push(
-      'the generated Prisma client has no IngestionScope model, run `pnpm prisma:generate`',
+      'the generated Prisma client has no ActionGroup model, run `pnpm prisma:generate`',
     );
   }
 

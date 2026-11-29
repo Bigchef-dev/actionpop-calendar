@@ -5,12 +5,14 @@ import { normalizeScopeIdentity } from '../groups/observed-groups.js';
 import type { GroupRegistryCounts, RegistryClient } from './postgres-group-registry.js';
 
 export async function activeGroupScopeIds(client: RegistryClient): Promise<readonly string[]> {
-  const rows = await client.$queryRaw<{ scope_id: string }[]>(Prisma.sql`
-    SELECT "scope_id" FROM "ingestion_scope"
-    WHERE "scope_kind" = 'group' AND "retrieval_status" = 'active'
-    ORDER BY "scope_id" ASC
+  const rows = await client.$queryRaw<{ group_id: string }[]>(Prisma.sql`
+    SELECT group_row."group_id"
+    FROM "action_group" AS group_row
+    JOIN "scope_schedule" AS schedule ON schedule."group_id" = group_row."group_id"
+    WHERE schedule."retrieval_status" = 'active'
+    ORDER BY group_row."group_id" ASC
   `);
-  return rows.map((row) => row.scope_id);
+  return rows.map((row) => row.group_id);
 }
 
 export async function findGroupScope(
@@ -19,7 +21,7 @@ export async function findGroupScope(
 ): Promise<GroupCatalogueEntry | undefined> {
   const rows = await client.$queryRaw<
     {
-      scope_id: string;
+      group_id: string;
       display_name: string | null;
       scope_type: string | null;
       source_subtype: number | null;
@@ -29,16 +31,16 @@ export async function findGroupScope(
       map_status: string;
     }[]
   >(Prisma.sql`
-    SELECT "scope_id", "display_name", "scope_type", "source_subtype", "certified",
+    SELECT "group_id", "display_name", "scope_type", "source_subtype", "certified",
            "source_link", "source_filter", "map_status"
-    FROM "ingestion_scope"
-    WHERE "scope_kind" = 'group' AND "scope_key" = ${normalizeScopeIdentity(scopeId)}::text
+    FROM "action_group"
+    WHERE lower(btrim("group_id")) = ${normalizeScopeIdentity(scopeId)}::text
   `);
   const row = rows[0];
   if (row === undefined) return undefined;
   return {
-    id: row.scope_id,
-    name: row.display_name ?? row.scope_id,
+    id: row.group_id,
+    name: row.display_name ?? row.group_id,
     is_active: row.map_status === 'listed',
     ...(row.scope_type === null ? {} : { type: row.scope_type }),
     ...(row.source_subtype === null ? {} : { subtype: row.source_subtype }),
@@ -53,17 +55,17 @@ export async function countGroupScopes(client: RegistryClient): Promise<GroupReg
     { active: bigint; pending: bigint; unlisted: bigint; stopped: bigint; unattached: bigint }[]
   >(Prisma.sql`
     SELECT
-      count(*) FILTER (WHERE "retrieval_status" = 'active') AS active,
-      count(*) FILTER (WHERE "retrieval_status" = 'pending') AS pending,
-      count(*) FILTER (WHERE "map_status" = 'unlisted') AS unlisted,
-      count(*) FILTER (WHERE "retrieval_status" LIKE 'stopped_%') AS stopped,
+      count(*) FILTER (WHERE schedule."retrieval_status" = 'active') AS active,
+      count(*) FILTER (WHERE schedule."retrieval_status" = 'pending') AS pending,
+      count(*) FILTER (WHERE group_row."map_status" = 'unlisted') AS unlisted,
+      count(*) FILTER (WHERE schedule."retrieval_status" LIKE 'stopped_%') AS stopped,
       count(*) FILTER (
-        WHERE "map_status" = 'listed'
-          AND "retrieval_status" = 'active'
-          AND ("geographic_status" IS NULL OR "geographic_status" <> 'resolved')
+        WHERE group_row."map_status" = 'listed'
+          AND schedule."retrieval_status" = 'active'
+          AND (group_row."geographic_status" IS NULL OR group_row."geographic_status" <> 'resolved')
       ) AS unattached
-    FROM "ingestion_scope"
-    WHERE "scope_kind" = 'group'
+    FROM "action_group" AS group_row
+    JOIN "scope_schedule" AS schedule ON schedule."group_id" = group_row."group_id"
   `);
   const row = rows[0];
   return {

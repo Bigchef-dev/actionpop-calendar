@@ -82,7 +82,7 @@ async function observedThrough(scopeId: string, eventId: string, period: string)
   await harness.prisma.eventObservation.create({
     data: {
       eventId,
-      viaScopeId: scopeId,
+      viaScheduleId: `group:${scopeId}`,
       statedGroupCount: 1,
       firstSeenPeriod: period,
       lastSeenPeriod: period,

@@ -6,10 +6,7 @@ import type {
   CalendarQueryResult,
   CalendarWindow,
 } from '../calendar-filters/calendar-event.js';
-import {
-  arrondissementPostalCodes,
-  expandCommuneIds,
-} from '../calendar-filters/commune-scope.js';
+import { arrondissementPostalCodes, expandCommuneIds } from '../calendar-filters/commune-scope.js';
 import { readDiagnostics } from './diagnostic-json.js';
 
 const EVENT_SELECT = {
@@ -41,10 +38,11 @@ const EVENT_SELECT = {
       address2: true,
       city: true,
       zip: true,
-      geoPoint: { select: { latitude: true, longitude: true } },
+      latitude: true,
+      longitude: true,
     },
   },
-  groupLinks: { select: { scopeId: true } },
+  groupLinks: { select: { groupId: true } },
 } satisfies Prisma.EventRecordSelect;
 
 type EventRow = Prisma.EventRecordGetPayload<{ select: typeof EVENT_SELECT }>;
@@ -91,18 +89,26 @@ function buildWhere(
       : {
           OR: [
             { communeId: { in: [...communeIds] } },
-            { location: { zip: { in: [...arrondissementPostalCodes(criteria.communeIds ?? [])] } } },
+            {
+              location: { zip: { in: [...arrondissementPostalCodes(criteria.communeIds ?? [])] } },
+            },
           ],
         }),
     ...(eventTypes.length === 0 ? {} : { eventType: { in: [...eventTypes] } }),
-    ...(groupIds.length === 0 ? {} : { groupLinks: { some: { scopeId: { in: [...groupIds] } } } }),
+    ...(groupIds.length === 0 ? {} : { groupLinks: { some: { groupId: { in: [...groupIds] } } } }),
     endTime: { gte: window.startUtc },
     startTime: { lte: window.endUtc },
   };
 }
 
 function toCalendarEvent(row: EventRow): CalendarEvent {
-  const geoPoint = row.location?.geoPoint ?? null;
+  const coordinates =
+    row.location?.latitude === null ||
+    row.location?.latitude === undefined ||
+    row.location?.longitude === null ||
+    row.location?.longitude === undefined
+      ? null
+      : { latitude: row.location.latitude, longitude: row.location.longitude };
   return {
     sourceEventId: row.sourceEventId,
     summary: row.summary,
@@ -141,11 +147,14 @@ function toCalendarEvent(row: EventRow): CalendarEvent {
             zip: row.location.zip,
           },
     coordinates:
-      geoPoint === null
+      coordinates === null
         ? null
-        : { latitude: geoPoint.latitude.toString(), longitude: geoPoint.longitude.toString() },
+        : {
+            latitude: coordinates.latitude.toString(),
+            longitude: coordinates.longitude.toString(),
+          },
     // The link key includes the observing listing, so one event can reference the
     // same organizer through several observations; the calendar exposes it once.
-    groupIds: [...new Set(row.groupLinks.map((link) => link.scopeId))].sort(),
+    groupIds: [...new Set(row.groupLinks.map((link) => link.groupId))].sort(),
   };
 }

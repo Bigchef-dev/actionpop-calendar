@@ -8,6 +8,7 @@ import { PostgresCalendarEventQuery } from '../../packages/core/src/persistence/
 import { PostgresSubjectSearch } from '../../packages/core/src/search/postgres-subject-search.js';
 import type { SubjectQuery } from '../../packages/core/src/search/subject-search-types.js';
 import { startIntegrationPostgres } from './postgres-setup.js';
+import { seedCommunes } from './reference-fixtures.js';
 
 const harness = await startIntegrationPostgres({ schema: 'test_search_and_group_filter' });
 const repository = new PostgresCalendarDatasetRepository(harness.prisma);
@@ -45,28 +46,26 @@ beforeEach(async () => {
   await harness.prisma.departmentReference.create({
     data: { versionId: VERSION, code: '69', name: 'Rhône', communeCount: 2 },
   });
-  await harness.prisma.communeReference.createMany({
-    data: [
-      {
-        versionId: VERSION,
-        inseeCode: '69123',
-        name: 'Lyon',
-        normalizedName: 'lyon',
-        pronounFreeNormalizedName: 'lyon',
-        postalCodes: ['69001'],
-        departmentCode: '69',
-      },
-      {
-        versionId: VERSION,
-        inseeCode: '69266',
-        name: 'Villeurbanne',
-        normalizedName: 'villeurbanne',
-        pronounFreeNormalizedName: 'villeurbanne',
-        postalCodes: ['69100'],
-        departmentCode: '69',
-      },
-    ],
-  });
+  await seedCommunes(harness.prisma, [
+    {
+      versionId: VERSION,
+      inseeCode: '69123',
+      name: 'Lyon',
+      normalizedName: 'lyon',
+      pronounFreeNormalizedName: 'lyon',
+      postalCodes: ['69001'],
+      departmentCode: '69',
+    },
+    {
+      versionId: VERSION,
+      inseeCode: '69266',
+      name: 'Villeurbanne',
+      normalizedName: 'villeurbanne',
+      pronounFreeNormalizedName: 'villeurbanne',
+      postalCodes: ['69100'],
+      departmentCode: '69',
+    },
+  ]);
   await harness.prisma.ingestionScope.create({
     data: {
       scopeId: 'npa-lyon',

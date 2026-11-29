@@ -61,7 +61,7 @@ export class PostgresSubjectSearch implements SubjectSearchReader {
         { pronounFreeNormalizedName: { startsWith: normalizedQuery } },
         { normalizedName: { contains: normalizedQuery } },
         { pronounFreeNormalizedName: { contains: normalizedQuery } },
-        { postalCodes: { has: normalizedQuery } },
+        { postalCodeLinks: { some: { postalCode: normalizedQuery } } },
         { inseeCode: query.raw },
       ],
     };
@@ -80,7 +80,7 @@ export class PostgresSubjectSearch implements SubjectSearchReader {
           inseeCode: true,
           name: true,
           departmentCode: true,
-          postalCodes: true,
+          postalCodeLinks: { select: { postalCode: true } },
           population: true,
         },
       }),
@@ -103,7 +103,7 @@ export class PostgresSubjectSearch implements SubjectSearchReader {
           ? {}
           : { qualifier: departmentName, parent: departmentName }),
         calendar: { path: '/calendar.ics', params: { insee_commune: row.inseeCode } },
-        aliases: row.postalCodes,
+        aliases: row.postalCodeLinks.map((link) => link.postalCode),
         sortKey: `${row.departmentCode}:${row.inseeCode}`,
         ...(row.population === null ? {} : { population: row.population }),
       };
@@ -155,26 +155,29 @@ export class PostgresSubjectSearch implements SubjectSearchReader {
   ): Promise<SubjectReadResult> {
     const normalizedQuery = query.normalized;
     const rawId = query.raw.toLowerCase();
-    const rows = await this.prisma.ingestionScope.findMany({
-      where: { scopeKind: 'group', retrievalStatus: 'active', displayName: { not: null } },
-      orderBy: { scopeId: 'asc' },
+    const rows = await this.prisma.actionGroup.findMany({
+      where: {
+        displayName: { not: null },
+        schedule: { is: { retrievalStatus: 'active' } },
+      },
+      orderBy: { groupId: 'asc' },
       take: GROUP_SCAN_LIMIT,
-      select: { scopeId: true, displayName: true },
+      select: { groupId: true, displayName: true },
     });
 
     const matches: SubjectCandidate[] = [];
     for (const row of rows) {
       if (row.displayName === null) continue;
       const name = normalizeSubjectQuery(row.displayName);
-      const answersToId = row.scopeId.toLowerCase() === rawId;
+      const answersToId = row.groupId.toLowerCase() === rawId;
       if (!answersToId && !name.startsWith(normalizedQuery) && !name.includes(normalizedQuery)) {
         continue;
       }
       matches.push({
         kind: 'group',
-        id: row.scopeId,
+        id: row.groupId,
         label: row.displayName,
-        calendar: { path: '/calendar.ics', params: { group: row.scopeId } },
+        calendar: { path: '/calendar.ics', params: { group: row.groupId } },
         sortKey: `${row.displayName.length}`.padStart(6, '0') + row.displayName,
       });
     }
@@ -183,10 +186,7 @@ export class PostgresSubjectSearch implements SubjectSearchReader {
     return { candidates: matches.slice(0, candidateLimit), total: matches.length };
   }
 
-  private async readEpcis(
-    query: SubjectQuery,
-    candidateLimit: number,
-  ): Promise<SubjectReadResult> {
+  private async readEpcis(query: SubjectQuery, candidateLimit: number): Promise<SubjectReadResult> {
     const versionId = await this.activeVersion();
     if (versionId === undefined) return { candidates: [], total: 0 };
     const normalizedQuery = query.normalized;
