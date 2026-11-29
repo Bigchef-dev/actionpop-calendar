@@ -201,8 +201,8 @@ describe('event scope re-qualification', () => {
     });
     expect(await eventScopes()).toHaveLength(1);
     expect(
-      (await harness.prisma.eventGroupLink.findMany({ orderBy: { scopeId: 'asc' } })).map(
-        (link) => link.scopeId,
+      (await harness.prisma.eventGroupLink.findMany({ orderBy: { groupId: 'asc' } })).map(
+        (link) => link.groupId,
       ),
     ).toEqual(['group-b', 'group-c']);
   });

@@ -48,6 +48,10 @@ export interface DepartmentReferenceRecord {
   communeCount: number;
 }
 
+export interface PostalCodeReferenceRecord {
+  code: string;
+}
+
 export interface GeographicReferenceVersionRecord {
   version: string;
   status: string;

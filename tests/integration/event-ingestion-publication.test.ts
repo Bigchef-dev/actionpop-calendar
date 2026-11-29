@@ -74,7 +74,9 @@ describe('a detail observation of one event', () => {
     expect(summary.eventsWithoutGroup).toBe(1);
     expect(await readEvent()).toMatchObject({ groupAttribution: 'none_stated' });
     const observation = await harness.prisma.eventObservation.findUnique({
-      where: { eventId_viaScopeId: { eventId: EVENT_ID, viaScopeId: EVENT_ID } },
+      where: {
+        eventId_viaScheduleId: { eventId: EVENT_ID, viaScheduleId: `event:${EVENT_ID}` },
+      },
     });
     expect(observation?.statedGroupCount).toBe(0);
     expect(await harness.prisma.eventGroupLink.count()).toBe(0);
@@ -94,9 +96,12 @@ describe('a detail observation of one event', () => {
     );
 
     const links = await harness.prisma.eventGroupLink.findMany();
-    expect(links.map((link) => `${link.scopeId}<-${link.observedViaScopeId}`)).toEqual([
-      `group-b<-${EVENT_ID}`,
-    ]);
+    expect(
+      links.map(
+        (link) =>
+          `${link.groupId}<-${link.observedViaScheduleId.slice(link.observedViaScheduleId.indexOf(':') + 1)}`,
+      ),
+    ).toEqual([`group-b<-${EVENT_ID}`]);
     expect(await registry.activeScopes()).not.toContainEqual(
       expect.objectContaining({ scopeId: 'group-b' }),
     );
@@ -156,8 +161,8 @@ describe('attribution through a detail observation', () => {
       revision.events,
     );
 
-    const links = await harness.prisma.eventGroupLink.findMany({ orderBy: { scopeId: 'asc' } });
-    expect(links.map((link) => link.scopeId)).toEqual(['group-b', 'group-c']);
+    const links = await harness.prisma.eventGroupLink.findMany({ orderBy: { groupId: 'asc' } });
+    expect(links.map((link) => link.groupId)).toEqual(['group-b', 'group-c']);
     expect(summary.attributionsRemoved).toBe(0);
 
     const scopes = await harness.prisma.ingestionScope.findMany({

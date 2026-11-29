@@ -69,7 +69,7 @@ export class PostgresCalendarDatasetRepository {
 
   public async getCurrent(scopeId: string): Promise<CalendarDataset | null> {
     const snapshot = await this.prisma.calendarSnapshot.findFirst({
-      where: { scopeId, status: 'complete' },
+      where: { groupId: scopeId, status: 'complete' },
       orderBy: { revision: 'desc' },
     });
     if (snapshot === null) return null;
@@ -77,7 +77,7 @@ export class PostgresCalendarDatasetRepository {
     const eventIds = this.readEventIds(snapshot.eventIds);
     const records = await this.prisma.eventRecord.findMany({
       where: { sourceEventId: { in: eventIds } },
-      include: { location: { include: { geoPoint: true } } },
+      include: { location: true },
     });
     const byId = new Map(records.map((event) => [event.sourceEventId, event]));
     const events = eventIds.map((eventId) => {
@@ -157,6 +157,7 @@ export class PostgresCalendarDatasetRepository {
             observingScopeId,
             periodToken,
             scopeIds,
+            observingKind,
           );
           added += attribution.added;
           removed += attribution.removed;
@@ -206,16 +207,19 @@ export class PostgresCalendarDatasetRepository {
           }),
         );
 
-        await transaction.calendarSnapshot.create({
-          data: {
-            snapshotId: `${observingScopeId}:${dataset.revision}:${Date.now()}`,
-            scopeId: observingScopeId,
-            revision: dataset.revision,
-            generatedAt: new Date(dataset.generatedAt),
-            status: 'complete',
-            eventIds: dataset.events.map((event) => event.sourceEventId),
-          },
-        });
+        // Only a published group has a calendar snapshot. An event ingestion scope has
+        // no group identity, so it never becomes a snapshot owner.
+        if (observingKind === 'group')
+          await transaction.calendarSnapshot.create({
+            data: {
+              snapshotId: `${observingScopeId}:${dataset.revision}:${Date.now()}`,
+              groupId: observingScopeId,
+              revision: dataset.revision,
+              generatedAt: new Date(dataset.generatedAt),
+              status: 'complete',
+              eventIds: dataset.events.map((event) => event.sourceEventId),
+            },
+          });
 
         return {
           events: dataset.events.length,
@@ -257,7 +261,8 @@ export class PostgresCalendarDatasetRepository {
       city: string | null;
       fullAddress: string | null;
       shortAddress: string | null;
-      geoPoint: { latitude: Prisma.Decimal; longitude: Prisma.Decimal } | null;
+      latitude: Prisma.Decimal | null;
+      longitude: Prisma.Decimal | null;
     } | null;
     referenceVersion: string | null;
     geographicStatus: string | null;
@@ -320,9 +325,10 @@ function toLocationEvent(location: {
   city: string | null;
   fullAddress: string | null;
   shortAddress: string | null;
-  geoPoint: { latitude: Prisma.Decimal; longitude: Prisma.Decimal } | null;
+  latitude: Prisma.Decimal | null;
+  longitude: Prisma.Decimal | null;
 }): LocationEvent {
-  const geoPoint = location.geoPoint;
+  const hasCoordinates = location.latitude !== null && location.longitude !== null;
   return {
     ...(location.name === null ? {} : { name: location.name }),
     ...(location.address1 === null ? {} : { address1: location.address1 }),
@@ -331,16 +337,16 @@ function toLocationEvent(location: {
     ...(location.city === null ? {} : { city: location.city }),
     ...(location.fullAddress === null ? {} : { address: location.fullAddress }),
     ...(location.shortAddress === null ? {} : { shortAddress: location.shortAddress }),
-    ...(geoPoint === null
-      ? {}
-      : {
+    ...(hasCoordinates
+      ? {
           coordinates: {
             type: 'Point' as const,
-            coordinates: [geoPoint.longitude.toNumber(), geoPoint.latitude.toNumber()] as [
+            coordinates: [location.longitude!.toNumber(), location.latitude!.toNumber()] as [
               number,
               number,
             ],
           },
-        }),
+        }
+      : {}),
   };
 }

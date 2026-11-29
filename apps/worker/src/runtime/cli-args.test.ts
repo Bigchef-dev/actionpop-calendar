@@ -14,6 +14,12 @@ describe('worker CLI arguments', () => {
   });
 
   it('parses reset targets and defaults to dry-run', () => {
+    expect(parseCliArgs(['reset'])).toEqual({
+      kind: 'reset',
+      targets: ['groups', 'events', 'map'],
+      apply: false,
+      json: false,
+    });
     expect(parseCliArgs(['reset', '--target', 'groups'])).toEqual({
       kind: 'reset',
       targets: ['groups'],
@@ -28,18 +34,21 @@ describe('worker CLI arguments', () => {
     });
   });
 
-  it('accepts repeated, singular and duplicate targets', () => {
+  it('accepts repeated, singular, duplicate and all targets', () => {
     expect(parseCliArgs(['reset', '--target', 'group', '--target', 'map,events'])).toMatchObject({
       targets: ['groups', 'map', 'events'],
     });
     expect(parseCliArgs(['reset', '--target', 'groups,groups'])).toMatchObject({
       targets: ['groups'],
     });
+    expect(parseCliArgs(['reset', '--target', 'all'])).toMatchObject({
+      targets: ['groups', 'events', 'map'],
+    });
   });
 
   it('rejects an unknown target, flag or command', () => {
     expect(() => parseCliArgs(['reset', '--target', 'nope'])).toThrow(CliUsageError);
-    expect(() => parseCliArgs(['reset'])).toThrow(/requires --target/);
+    expect(() => parseCliArgs(['reset', '--target'])).toThrow(/requires at least one/);
     expect(() => parseCliArgs(['map:run', '--yes'])).toThrow(/only --json/);
     expect(() => parseCliArgs(['map:run', '--unknown'])).toThrow(/unknown argument/);
     expect(() => parseCliArgs(['inspect'])).toThrow(/unknown command/);

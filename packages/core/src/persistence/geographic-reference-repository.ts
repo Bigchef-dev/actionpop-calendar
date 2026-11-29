@@ -43,7 +43,7 @@ export class PostgresGeographicReferenceRepository implements GeographicReferenc
         name: true,
         normalizedName: true,
         pronounFreeNormalizedName: true,
-        postalCodes: true,
+        postalCodeLinks: { select: { postalCode: true } },
         departmentCode: true,
         population: true,
       },
@@ -57,13 +57,13 @@ export class PostgresGeographicReferenceRepository implements GeographicReferenc
     postalCode: string,
   ): Promise<CommuneReferenceRecord[]> {
     const rows = await this.prisma.communeReference.findMany({
-      where: { versionId: version, postalCodes: { has: postalCode } },
+      where: { versionId: version, postalCodeLinks: { some: { postalCode } } },
       select: {
         inseeCode: true,
         name: true,
         normalizedName: true,
         pronounFreeNormalizedName: true,
-        postalCodes: true,
+        postalCodeLinks: { select: { postalCode: true } },
         departmentCode: true,
         population: true,
       },
@@ -84,7 +84,7 @@ export class PostgresGeographicReferenceRepository implements GeographicReferenc
         name: true,
         normalizedName: true,
         pronounFreeNormalizedName: true,
-        postalCodes: true,
+        postalCodeLinks: { select: { postalCode: true } },
         departmentCode: true,
         population: true,
       },
@@ -190,7 +190,7 @@ function toCommuneRecord(row: {
   name: string;
   normalizedName: string;
   pronounFreeNormalizedName: string;
-  postalCodes: string[];
+  postalCodeLinks: readonly { readonly postalCode: string }[];
   departmentCode: string;
   population: number | null;
 }): CommuneReferenceRecord {
@@ -199,7 +199,7 @@ function toCommuneRecord(row: {
     name: row.name,
     normalizedName: row.normalizedName,
     pronounFreeNormalizedName: row.pronounFreeNormalizedName,
-    postalCodes: row.postalCodes,
+    postalCodes: row.postalCodeLinks.map((link) => link.postalCode),
     departmentCode: row.departmentCode,
     ...(row.population === null ? {} : { population: row.population }),
   };

@@ -5,7 +5,7 @@ import { checkPostgresSchema, DatabaseNotReadyError, REQUIRED_TABLES } from './p
 
 function client(tables: readonly string[]): PrismaClient {
   return {
-    ingestionScope: {},
+    actionGroup: {},
     $queryRaw: async () => tables.map((table_name) => ({ table_name })),
   } as unknown as PrismaClient;
 }
@@ -15,7 +15,7 @@ describe('checkPostgresSchema', () => {
     await expect(checkPostgresSchema(client(REQUIRED_TABLES))).resolves.toBeUndefined();
   });
 
-  it('reports a client generated before the ingestion scope model existed', async () => {
+  it('reports a client generated before the split scope models existed', async () => {
     const stale = {
       $queryRaw: async () => REQUIRED_TABLES.map((table_name) => ({ table_name })),
     } as unknown as PrismaClient;
@@ -24,10 +24,10 @@ describe('checkPostgresSchema', () => {
   });
 
   it('reports the tables a migration has not created yet', async () => {
-    const migrated = REQUIRED_TABLES.filter((table) => table !== 'ingestion_scope');
+    const migrated = REQUIRED_TABLES.filter((table) => table !== 'action_group');
 
     await expect(checkPostgresSchema(client(migrated))).rejects.toThrow(
-      /missing tables ingestion_scope, run `pnpm prisma:migrate`/,
+      /missing tables action_group, run `pnpm prisma:migrate`/,
     );
   });
 

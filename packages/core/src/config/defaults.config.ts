@@ -74,7 +74,7 @@ export const DEFAULT_MAP_RECONCILIATION_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
  * Bulk reference staging inserts tens of thousands of communes in one transaction; the budget
  * must cover the whole step because a rollback has to undo all of it.
  */
-export const STAGE_TRANSACTION_TIMEOUT_MS = 60_000;
+export const STAGE_TRANSACTION_TIMEOUT_MS = 120_000;
 
 /**
  * Publishing a dataset swaps many rows atomically; a partial publication must never be visible,

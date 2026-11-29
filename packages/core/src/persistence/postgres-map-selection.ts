@@ -47,17 +47,17 @@ export async function selectGapCandidates(
       covered AS (
         SELECT DISTINCT observation."event_id"
         FROM "event_observation" AS observation
-        JOIN "ingestion_scope" AS scope ON scope."scope_id" = observation."via_scope_id"
+        JOIN "scope_schedule" AS schedule ON schedule."schedule_id" = observation."via_schedule_id"
         WHERE observation."event_id" IN (SELECT "event_id" FROM incoming)
-          AND scope."retrieval_status" = 'active'
+          AND schedule."retrieval_status" = 'active'
           AND observation."last_seen_period" >= ${horizon}::text
       ),
       scheduled AS (
-        SELECT scope."scope_key"
-        FROM "ingestion_scope" AS scope
-        WHERE scope."scope_kind" = 'event'
-          AND scope."retrieval_status" IN ('pending', 'active')
-          AND scope."scope_key" IN (SELECT "scope_key" FROM incoming)
+        SELECT lower(btrim(event_scope."event_scope_id")) AS scope_key
+        FROM "event_scope" AS event_scope
+        JOIN "scope_schedule" AS schedule ON schedule."event_scope_id" = event_scope."event_scope_id"
+        WHERE schedule."retrieval_status" IN ('pending', 'active')
+          AND lower(btrim(event_scope."event_scope_id")) IN (SELECT "scope_key" FROM incoming)
       )
       SELECT observation."event_id"
       FROM "map_event_observation" AS observation

@@ -6,6 +6,7 @@ import type { RegistryClient } from './postgres-group-registry.js';
 
 export interface EventScopeRequest {
   readonly eventId: string;
+  /** The event title is not part of the ingestion scope identity and is not stored there. */
   readonly displayName: string;
   readonly endTime: string | null;
   readonly discoverySource?: string;
@@ -23,7 +24,6 @@ function requestValues(requests: readonly EventScopeRequest[], observedAt: Date)
         Prisma.sql`(
           ${request.eventId}::text,
           ${normalizeScopeIdentity(request.eventId)}::text,
-          ${request.displayName}::text,
           ${request.endTime === null ? null : new Date(request.endTime)}::timestamptz,
           ${request.discoverySource ?? 'event_payload'}::text,
           ${observedAt}::timestamptz
@@ -46,43 +46,50 @@ export async function requestEventScopes(
   if (requests.length === 0) return { created: [], reopened: [] };
   const values = requestValues(requests, observedAt);
 
-  const created = await transaction.$queryRaw<{ scope_id: string }[]>(Prisma.sql`
-    INSERT INTO "ingestion_scope" (
-      "scope_id", "scope_key", "scope_kind", "display_name", "discovery_source",
-      "map_status", "retrieval_status", "first_observed_at", "last_observed_at", "event_ends_at"
-    )
-    SELECT "scope_id", "scope_key", 'event', "display_name", "discovery_source",
-           'not_applicable', 'pending', "observed_at", "observed_at", "ends_at"
-    FROM (VALUES ${values}) AS incoming("scope_id", "scope_key", "display_name", "ends_at", "discovery_source", "observed_at")
+  const created = await transaction.$queryRaw<{ event_scope_id: string }[]>(Prisma.sql`
+    INSERT INTO "event_scope" ("event_scope_id", "event_ends_at", "first_observed_at", "last_observed_at")
+    SELECT "scope_id", "ends_at", "observed_at", "observed_at"
+    FROM (VALUES ${values}) AS incoming("scope_id", "scope_key", "ends_at", "discovery_source", "observed_at")
     ON CONFLICT DO NOTHING
-    RETURNING "scope_id"
-  `);
-
-  const reopened = await transaction.$queryRaw<{ scope_id: string }[]>(Prisma.sql`
-    UPDATE "ingestion_scope" AS g
-    SET "retrieval_status" = 'pending', "stopped_at" = NULL, "stopped_reason" = NULL,
-        "display_name" = COALESCE(incoming."display_name", g."display_name"),
-        "event_ends_at" = COALESCE(incoming."ends_at", g."event_ends_at"),
-        "last_observed_at" = incoming."observed_at"
-    FROM (VALUES ${values}) AS incoming("scope_id", "scope_key", "display_name", "ends_at", "discovery_source", "observed_at")
-    WHERE g."scope_kind" = 'event'
-      AND g."scope_key" = incoming."scope_key"
-      AND g."retrieval_status" = 'retired'
-    RETURNING g."scope_id"
+    RETURNING "event_scope_id"
   `);
 
   await transaction.$executeRaw(Prisma.sql`
-    UPDATE "ingestion_scope" AS g
-    SET "display_name" = COALESCE(incoming."display_name", g."display_name"),
-        "event_ends_at" = COALESCE(incoming."ends_at", g."event_ends_at"),
+    INSERT INTO "scope_schedule" (
+      "schedule_id", "subject_kind", "event_scope_id", "discovery_source", "retrieval_status",
+      "first_observed_at", "last_observed_at"
+    )
+    SELECT 'event:' || event_scope."event_scope_id", 'event', event_scope."event_scope_id",
+           incoming."discovery_source", 'pending', incoming."observed_at", incoming."observed_at"
+    FROM (VALUES ${values}) AS incoming("scope_id", "scope_key", "ends_at", "discovery_source", "observed_at")
+    JOIN "event_scope" AS event_scope
+      ON lower(btrim(event_scope."event_scope_id")) = incoming."scope_key"
+    ON CONFLICT ("event_scope_id") DO NOTHING
+  `);
+
+  const reopened = await transaction.$queryRaw<{ event_scope_id: string }[]>(Prisma.sql`
+    UPDATE "scope_schedule" AS schedule
+    SET "retrieval_status" = 'pending', "stopped_at" = NULL, "stopped_reason" = NULL,
         "last_observed_at" = incoming."observed_at"
-    FROM (VALUES ${values}) AS incoming("scope_id", "scope_key", "display_name", "ends_at", "discovery_source", "observed_at")
-    WHERE g."scope_kind" = 'event' AND g."scope_key" = incoming."scope_key"
+    FROM (VALUES ${values}) AS incoming("scope_id", "scope_key", "ends_at", "discovery_source", "observed_at")
+    JOIN "event_scope" AS event_scope
+      ON lower(btrim(event_scope."event_scope_id")) = incoming."scope_key"
+    WHERE schedule."event_scope_id" = event_scope."event_scope_id"
+      AND schedule."retrieval_status" = 'retired'
+    RETURNING schedule."event_scope_id"
+  `);
+
+  await transaction.$executeRaw(Prisma.sql`
+    UPDATE "event_scope" AS event_scope
+    SET "event_ends_at" = COALESCE(incoming."ends_at", event_scope."event_ends_at"),
+        "last_observed_at" = incoming."observed_at"
+    FROM (VALUES ${values}) AS incoming("scope_id", "scope_key", "ends_at", "discovery_source", "observed_at")
+    WHERE lower(btrim(event_scope."event_scope_id")) = incoming."scope_key"
   `);
 
   return {
-    created: created.map((row) => row.scope_id),
-    reopened: reopened.map((row) => row.scope_id),
+    created: created.map((row) => row.event_scope_id),
+    reopened: reopened.map((row) => row.event_scope_id),
   };
 }
 
@@ -109,13 +116,17 @@ const RETIREMENT_BATCH = 500;
  * dispatcher, the publication and the job outcome share a single definition of "ended".
  */
 export async function retireEndedEventScopes(client: RegistryClient, now: Date): Promise<number> {
-  const candidates = await client.$queryRaw<{ scope_id: string; event_ends_at: Date | null }[]>(
+  const candidates = await client.$queryRaw<
+    { event_scope_id: string; event_ends_at: Date | null }[]
+  >(
     Prisma.sql`
-      SELECT "scope_id", "event_ends_at" FROM "ingestion_scope"
-      WHERE "scope_kind" = 'event'
-        AND "retrieval_status" IN ('pending', 'active')
-        AND "event_ends_at" <= ${now}::timestamptz
-      ORDER BY "event_ends_at" ASC
+      SELECT event_scope."event_scope_id", event_scope."event_ends_at"
+      FROM "event_scope" AS event_scope
+      JOIN "scope_schedule" AS schedule
+        ON schedule."event_scope_id" = event_scope."event_scope_id"
+      WHERE schedule."retrieval_status" IN ('pending', 'active')
+        AND event_scope."event_ends_at" <= ${now}::timestamptz
+      ORDER BY event_scope."event_ends_at" ASC
       LIMIT ${RETIREMENT_BATCH}
     `,
   );
@@ -132,7 +143,7 @@ export async function retireEndedEventScopes(client: RegistryClient, now: Date):
           now,
         ).type === 'retire',
     )
-    .map((row) => row.scope_id);
+    .map((row) => row.event_scope_id);
   return retireEventScopesOfEvents(client, ended, 'event_ended', now);
 }
 
@@ -159,9 +170,16 @@ export async function recordEventScopeObservation(
 ): Promise<number> {
   const endsAt = new Date(endTime);
   await client.$executeRaw(Prisma.sql`
-    UPDATE "ingestion_scope"
+    UPDATE "event_scope"
     SET "event_ends_at" = ${endsAt}::timestamptz, "last_observed_at" = ${observedAt}::timestamptz
-    WHERE "scope_kind" = 'event' AND "scope_key" = ${normalizeScopeIdentity(eventId)}::text
+    WHERE lower(btrim("event_scope_id")) = ${normalizeScopeIdentity(eventId)}::text
+  `);
+  await client.$executeRaw(Prisma.sql`
+    UPDATE "scope_schedule" AS schedule
+    SET "last_observed_at" = ${observedAt}::timestamptz
+    FROM "event_scope" AS event_scope
+    WHERE schedule."event_scope_id" = event_scope."event_scope_id"
+      AND lower(btrim(event_scope."event_scope_id")) = ${normalizeScopeIdentity(eventId)}::text
   `);
 
   // The stored status is irrelevant to this branch: a pending and an active scope retire
@@ -182,13 +200,16 @@ async function retireEventScopesOfEvents(
   at: Date,
 ): Promise<number> {
   if (eventIds.length === 0) return 0;
-  const retired = await client.$queryRaw<{ scope_id: string }[]>(Prisma.sql`
-    UPDATE "ingestion_scope"
-    SET "retrieval_status" = 'retired', "stopped_reason" = ${reason}::text, "stopped_at" = ${at}::timestamptz
-    WHERE "scope_kind" = 'event'
-      AND "retrieval_status" IN ('pending', 'active')
-      AND "scope_id" IN (${Prisma.join([...new Set(eventIds)])})
-    RETURNING "scope_id"
+  const retired = await client.$queryRaw<{ event_scope_id: string }[]>(Prisma.sql`
+    UPDATE "scope_schedule" AS schedule
+    SET "retrieval_status" = 'retired',
+        "stopped_reason" = ${reason}::text,
+        "stopped_at" = ${at}::timestamptz
+    FROM "event_scope" AS event_scope
+    WHERE schedule."event_scope_id" = event_scope."event_scope_id"
+      AND schedule."retrieval_status" IN ('pending', 'active')
+      AND event_scope."event_scope_id" IN (${Prisma.join([...new Set(eventIds)])})
+    RETURNING event_scope."event_scope_id"
   `);
   return retired.length;
 }

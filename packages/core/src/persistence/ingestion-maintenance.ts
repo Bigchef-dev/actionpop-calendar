@@ -17,8 +17,8 @@ export async function countVisitedScopes(
 ): Promise<number> {
   if (kinds.length === 0) return 0;
   const rows = await client.$queryRaw<{ count: bigint }[]>(Prisma.sql`
-    SELECT count(*) AS count FROM "ingestion_scope"
-    WHERE "scope_kind" IN (${kindList(kinds)}) AND "retrieval_status" = 'active'
+    SELECT count(*) AS count FROM "scope_schedule"
+    WHERE "subject_kind" IN (${kindList(kinds)}) AND "retrieval_status" = 'active'
   `);
   return Number(rows[0]?.count ?? 0);
 }
@@ -34,9 +34,9 @@ export async function resetVisitedScopesToPending(
 ): Promise<number> {
   if (kinds.length === 0) return 0;
   return client.$executeRaw(Prisma.sql`
-    UPDATE "ingestion_scope"
+    UPDATE "scope_schedule"
     SET "retrieval_status" = 'pending', "stopped_at" = NULL, "stopped_reason" = NULL
-    WHERE "scope_kind" IN (${kindList(kinds)}) AND "retrieval_status" = 'active'
+    WHERE "subject_kind" IN (${kindList(kinds)}) AND "retrieval_status" = 'active'
   `);
 }
 
@@ -49,9 +49,9 @@ async function ledgerRows(
   return client.$queryRaw<{ job_id: string }[]>(Prisma.sql`
     SELECT ledger."job_id"
     FROM "ingestion_ledger" AS ledger
-    JOIN "ingestion_scope" AS scope ON scope."scope_id" = ledger."scope_id"
+    JOIN "scope_schedule" AS schedule ON schedule."schedule_id" = ledger."schedule_id"
     WHERE ledger."period_token" = ${periodToken}::text
-      AND scope."scope_kind" IN (${kindList(kinds)})
+      AND schedule."subject_kind" IN (${kindList(kinds)})
   `);
 }
 

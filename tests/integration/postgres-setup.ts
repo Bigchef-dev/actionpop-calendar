@@ -7,6 +7,12 @@ import {
   createDriverAdapter,
   createPostgresClient,
 } from '../../packages/core/src/infrastructure/postgres.js';
+import { attachTestFacades, type GeoPointFacade, type ScopeFacade } from './scope-facade.js';
+
+export type IntegrationPrisma = PrismaClient & {
+  ingestionScope: ScopeFacade;
+  geoPoint: GeoPointFacade;
+};
 
 /** Prisma 7 connects through a driver adapter, so a bare client needs one too. */
 function adminClient(url: string): PrismaClient {
@@ -51,7 +57,7 @@ export function applyMigrations(databaseUrl: string): void {
 }
 
 export interface IntegrationPostgres {
-  prisma: PrismaClient;
+  prisma: IntegrationPrisma;
   databaseUrl: string;
   stop: () => Promise<void>;
 }
@@ -78,7 +84,7 @@ export async function startIntegrationPostgres(
   const databaseUrl = schema === undefined ? baseUrl : withSchema(baseUrl, schema);
   applyMigrations(databaseUrl);
 
-  const prisma = createPostgresClient(databaseUrl);
+  const prisma = attachTestFacades(createPostgresClient(databaseUrl));
   return {
     prisma,
     databaseUrl,

@@ -54,12 +54,17 @@ async function publish(scopeId: string, events: ReturnType<typeof publishedEvent
   });
 }
 
+function scopeIdOfSchedule(scheduleId: string): string {
+  const separator = scheduleId.indexOf(':');
+  return separator === -1 ? scheduleId : scheduleId.slice(separator + 1);
+}
+
 async function attributionOf(eventId: string) {
   const links = await harness.prisma.eventGroupLink.findMany({
     where: { eventId },
-    orderBy: [{ scopeId: 'asc' }, { observedViaScopeId: 'asc' }],
+    orderBy: [{ groupId: 'asc' }, { observedViaScheduleId: 'asc' }],
   });
-  return links.map((link) => `${link.scopeId}<-${link.observedViaScopeId}`);
+  return links.map((link) => `${link.groupId}<-${scopeIdOfSchedule(link.observedViaScheduleId)}`);
 }
 
 describe('event attribution from the source payload', () => {
@@ -96,6 +101,18 @@ describe('event attribution from the source payload', () => {
     expect(await attributionOf('event-1')).toEqual(['group-c<-listing-1', 'group-c<-listing-2']);
   });
 
+  it('stores one event with three group links and never creates a synthetic group', async () => {
+    await publish('listing-a', [publishedEvent('event-1', ['group-b', 'group-c', 'group-d'])]);
+
+    expect(await harness.prisma.eventRecord.count()).toBe(1);
+    expect(
+      (await harness.prisma.eventGroupLink.findMany()).map((link) => link.groupId).sort(),
+    ).toEqual(['group-b', 'group-c', 'group-d']);
+    expect(
+      await harness.prisma.actionGroup.findUnique({ where: { groupId: 'event-1' } }),
+    ).toBeNull();
+  });
+
   it('records the observation and reports a no-group event as none_stated', async () => {
     const summary = await publish('listing-a', [publishedEvent('event-1', [])]);
 
@@ -106,7 +123,9 @@ describe('event attribution from the source payload', () => {
     });
     expect(event?.groupAttribution).toBe('none_stated');
     const observation = await harness.prisma.eventObservation.findUnique({
-      where: { eventId_viaScopeId: { eventId: 'event-1', viaScopeId: 'listing-a' } },
+      where: {
+        eventId_viaScheduleId: { eventId: 'event-1', viaScheduleId: 'group:listing-a' },
+      },
     });
     expect(observation?.statedGroupCount).toBe(0);
   });
@@ -165,7 +184,7 @@ describe('event attribution from the source payload', () => {
     expect(second.attributionsRemoved).toBe(0);
     expect(await attributionOf('event-1')).toEqual(['group-b<-listing-a']);
     const snapshots = await harness.prisma.calendarSnapshot.findMany();
-    expect(snapshots.map((snapshot) => snapshot.scopeId)).toEqual(['listing-a', 'listing-a']);
+    expect(snapshots.map((snapshot) => snapshot.groupId)).toEqual(['listing-a', 'listing-a']);
   });
 
   it('keeps an inactive group inactive even when a payload names it', async () => {

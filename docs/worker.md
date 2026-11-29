@@ -189,6 +189,32 @@ Configuration résolue par `@actionpop/core` : YAML puis variables d'environneme
 
 Les valeurs par défaut et leur documentation vivent dans `config/actionpop.example.yaml`.
 
+## Fenêtre de migration du modèle (feature 012)
+
+Le modèle d'ingestion sépare désormais l'identité publiée (`action_group`), le scope
+d'ingestion événement (`event_scope`) et l'état de planification (`scope_schedule`). Les
+lieux appartiennent à un seul propriétaire et les coordonnées sont des colonnes du lieu.
+
+Procédure, dans une fenêtre de maintenance planifiée :
+
+1. Sauvegarder la base (snapshot) : le retour arrière consiste à restaurer ce snapshot.
+2. Construire le client puis lancer l'audit bloquant :
+   `pnpm --filter @actionpop/core build && pnpm schema:audit -- --json`.
+   Code `0` : la migration peut démarrer. Code `2` : des lignes existantes violent une
+   règle ; chaque échantillon porte un identifiant et une raison, et aucune décision
+   automatique n'est prise. Code `1` : l'audit n'a pas pu s'exécuter.
+3. Vérifier que le modèle documenté et les clés étrangères coïncident :
+   `pnpm schema:parity`.
+4. Appliquer la migration `0011_split_scope_location_geography` : `pnpm prisma:migrate`.
+   Elle s'exécute en une transaction et échoue si une invariante n'est pas satisfaite.
+5. Valider : `pnpm exec vitest run tests/integration/migration-integrity.test.ts
+   tests/integration/scope-split.test.ts tests/integration/migration-report.test.ts
+   tests/integration/performance-regression.test.ts --config vitest.config.ts`.
+6. Vérifier les surfaces publiques (`pnpm --filter @actionpop/api test`,
+   `pnpm test:integration`) puis les commandes d'exploitation ci-dessous.
+7. En cas d'échec, restaurer le snapshot ; la migration rejouable repart de l'état restauré
+   après résolution des lignes signalées.
+
 ## Exploitation manuelle
 
 Les commandes `map:run` et `reset` (ciblage groupes/événements/carte, dry-run par défaut)

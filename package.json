@@ -44,7 +44,10 @@
     "db:setup": "pnpm dev:infra || echo 'WARN: dependencies not started; start Redis and Postgres manually.'; pnpm prisma:generate && pnpm prisma:migrate",
     "geo:refresh": "pnpm --filter @actionpop/core build && pnpm --filter @actionpop/worker build && node scripts/geographic-refresh.mjs",
     "geo:event-types": "pnpm --filter @actionpop/core build && node scripts/event-types-sync.mjs",
+    "schema:audit": "node scripts/schema-audit.mjs",
+    "schema:parity": "node scripts/model-parity.mjs",
     "dev:worker": "pnpm dev:infra || echo 'WARN: could not start Docker dependencies; start Redis and Postgres manually.'; pnpm db:setup && pnpm --filter @actionpop/core build && pnpm --filter @actionpop/worker dev",
+    "dev:workers": "bash scripts/dev-workers.sh",
     "start:worker": "pnpm --filter @actionpop/core build && pnpm --filter @actionpop/worker build && node apps/worker/dist/main.js",
     "worker:cli": "pnpm --filter @actionpop/core build && pnpm --filter @actionpop/worker build && node apps/worker/dist/cli.js",
     "worker:cli:dev": "pnpm --filter @actionpop/core build && pnpm --filter @actionpop/worker exec tsx src/cli.ts"

@@ -66,12 +66,11 @@ describe('event location persistence', () => {
 
     const record = await harness.prisma.eventRecord.findUnique({
       where: { sourceEventId: 'event-1' },
-      include: { location: { include: { geoPoint: true } } },
+      include: { location: true },
     });
 
-    expect(record?.locationId).toBe('event:event-1');
+    expect(record?.location?.eventId).toBe('event-1');
     expect(record?.location).toMatchObject({
-      ownerType: 'EVENT',
       name: 'Mairie du 3e',
       address1: '12 rue de la République',
       zip: '69003',
@@ -79,8 +78,8 @@ describe('event location persistence', () => {
       fullAddress: '12 rue de la République\n69003 Lyon',
       shortAddress: 'Mairie du 3e, Lyon',
     });
-    expect(record?.location?.geoPoint?.latitude.toString()).toBe('45.76');
-    expect(record?.location?.geoPoint?.longitude.toString()).toBe('4.85');
+    expect(record?.location?.latitude?.toString()).toBe('45.76');
+    expect(record?.location?.longitude?.toString()).toBe('4.85');
   });
 
   it('emits the address in the iCalendar LOCATION and the point in GEO', async () => {
@@ -130,13 +129,47 @@ describe('event location persistence', () => {
     expect(await harness.prisma.locationRecord.count()).toBe(0);
   });
 
+  it('refuses to let one place carry two owners', async () => {
+    await harness.prisma.actionGroup.create({ data: { groupId: 'group-place' } });
+    await save({ address1: '12 rue de la République', city: 'Lyon' });
+    await expect(
+      harness.prisma.locationRecord.update({
+        where: { locationId: 'event:event-1' },
+        data: { groupId: 'group-place' },
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('refuses a one-sided coordinate pair', async () => {
+    await harness.prisma.eventRecord.create({
+      data: {
+        sourceEventId: 'event-bad-point',
+        startTime: new Date('2026-10-28T21:00:00.000Z'),
+        endTime: new Date('2026-10-28T22:00:00.000Z'),
+        summary: 'Bad point',
+      },
+    });
+    await expect(
+      harness.prisma.locationRecord.create({
+        data: { locationId: 'event:event-bad-point', eventId: 'event-bad-point', latitude: 45 },
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('cascades the place when its owner is deleted', async () => {
+    await save({ address1: '12 rue de la République', city: 'Lyon' });
+    await harness.prisma.eventRecord.delete({ where: { sourceEventId: 'event-1' } });
+    expect(await harness.prisma.locationRecord.count()).toBe(0);
+  });
+
   it('leaves the event without a location when the source states none', async () => {
     await save(null);
 
     const record = await harness.prisma.eventRecord.findUnique({
       where: { sourceEventId: 'event-1' },
+      include: { location: true },
     });
-    expect(record?.locationId).toBeNull();
+    expect(record?.location).toBeNull();
 
     const result = await query.listCalendarEvents({}, window, 10);
     expect(result.events[0]?.location).toBeNull();

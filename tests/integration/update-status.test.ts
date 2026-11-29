@@ -34,7 +34,7 @@ async function seedEventCoverage(
     await harness.prisma.eventObservation.create({
       data: {
         eventId: `event-${index}`,
-        viaScopeId: scopeId,
+        viaScheduleId: `event:${scopeId}`,
         statedGroupCount: 0,
         firstSeenPeriod: token,
         lastSeenPeriod: token,
@@ -63,7 +63,7 @@ async function seedPeriod(
     await harness.prisma.ingestionLedger.create({
       data: {
         jobId: `job-${scopeId}`,
-        scopeId,
+        scheduleId: `group:${scopeId}`,
         periodToken: start.toISOString(),
         status,
         attempts: 0,

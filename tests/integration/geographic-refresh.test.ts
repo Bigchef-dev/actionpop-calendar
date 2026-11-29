@@ -10,7 +10,8 @@ const writer = new PostgresGeographicReferenceWriter(harness.prisma);
 const reader = new PostgresGeographicReferenceRepository(harness.prisma);
 const COMMUNES = 'data/communes-france-2026.csv';
 // Parsing the full reference twice per test exceeds the default timeout.
-const REFRESH_TIMEOUT_MS = 60_000;
+// The reference now also writes postal-code links in both directions for ~35k communes.
+const REFRESH_TIMEOUT_MS = 120_000;
 
 beforeEach(async () => {
   await harness.prisma.eventRecord.deleteMany();

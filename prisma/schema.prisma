@@ -6,19 +6,12 @@ datasource db {
   provider = "postgresql"
 }
 
-model IngestionScope {
-  scopeId               String             @id @map("scope_id")
-  scopeKey              String             @map("scope_key")
-  scopeKind             String             @default("group") @map("scope_kind")
+// Published group identity. Never carries a scheduling state, an event end time or an
+// ingestion status; those live in ScopeSchedule.
+model ActionGroup {
+  groupId               String             @id @map("group_id")
   displayName           String?            @map("display_name")
-  discoverySource       String             @default("directory") @map("discovery_source")
   mapStatus             String             @default("unlisted") @map("map_status")
-  retrievalStatus       String             @default("pending") @map("retrieval_status")
-  firstObservedAt       DateTime?          @map("first_observed_at")
-  lastObservedAt        DateTime?          @map("last_observed_at")
-  stoppedAt             DateTime?          @map("stopped_at")
-  stoppedReason         String?            @map("stopped_reason")
-  eventEndsAt           DateTime?          @map("event_ends_at")
   scopeType             String?            @map("scope_type")
   sourceSubtype         Int?               @map("source_subtype")
   certified             Boolean?
@@ -33,53 +26,77 @@ model IngestionScope {
   geographicStatus      String?            @map("geographic_status")
   geographicDiagnostics Json?              @map("geographic_diagnostics")
   enrichedAt            DateTime?          @map("enriched_at")
-  locationId            String?            @map("location_id")
-  location              LocationRecord?    @relation(fields: [locationId], references: [locationId])
+  firstObservedAt       DateTime?          @map("first_observed_at")
+  lastObservedAt        DateTime?          @map("last_observed_at")
+  schedule              ScopeSchedule?
+  location              LocationRecord?
   attributions          EventGroupLink[]   @relation("GroupAttribution")
-  observedVia           EventGroupLink[]   @relation("GroupAttributionSource")
-  observations          EventObservation[] @relation("ObservationSource")
   subscriptions         Subscription[]
   snapshots             CalendarSnapshot[]
-  ledgers               IngestionLedger[]
 
-  @@unique([scopeKind, scopeKey])
-  @@index([retrievalStatus])
   @@index([mapStatus])
   @@index([firstObservedAt])
-  @@index([scopeKind, retrievalStatus])
-  @@index([scopeKind, eventEndsAt])
-  @@index([scopeKind, mapStatus, retrievalStatus, communeId])
-  @@index([scopeKind, mapStatus, retrievalStatus, departmentCode])
-  @@index([scopeKind, mapStatus, retrievalStatus, countryCode])
-  @@map("ingestion_scope")
+  @@index([mapStatus, communeId])
+  @@index([mapStatus, departmentCode])
+  @@index([mapStatus, countryCode])
+  @@map("action_group")
 }
 
+// Event-only retrieval target. Never carries group catalogue or geographic attachment fields.
+model EventScope {
+  eventScopeId    String         @id @map("event_scope_id")
+  eventEndsAt     DateTime?      @map("event_ends_at")
+  firstObservedAt DateTime?      @map("first_observed_at")
+  lastObservedAt  DateTime?      @map("last_observed_at")
+  schedule        ScopeSchedule?
+
+  @@index([eventEndsAt])
+  @@map("event_scope")
+}
+
+// Operational scheduling state, shared by groups, event scopes and the map singleton.
+model ScopeSchedule {
+  scheduleId      String             @id @map("schedule_id")
+  subjectKind     String             @map("subject_kind")
+  groupId         String?            @unique @map("group_id")
+  eventScopeId    String?            @unique @map("event_scope_id")
+  mapKey          String?            @unique @map("map_key")
+  discoverySource String             @default("directory") @map("discovery_source")
+  retrievalStatus String             @default("pending") @map("retrieval_status")
+  stoppedAt       DateTime?          @map("stopped_at")
+  stoppedReason   String?            @map("stopped_reason")
+  firstObservedAt DateTime?          @map("first_observed_at")
+  lastObservedAt  DateTime?          @map("last_observed_at")
+  group           ActionGroup?       @relation(fields: [groupId], references: [groupId], onDelete: Cascade)
+  eventScope      EventScope?        @relation(fields: [eventScopeId], references: [eventScopeId], onDelete: Cascade)
+  groupLinks      EventGroupLink[]   @relation("GroupAttributionSource")
+  observations    EventObservation[] @relation("ObservationSource")
+  ledgers         IngestionLedger[]
+
+  @@index([retrievalStatus])
+  @@index([subjectKind, retrievalStatus])
+  @@map("scope_schedule")
+}
+
+// A place has exactly one owner, either a group or an event, and optional coordinates.
 model LocationRecord {
-  locationId   String           @id @map("location_id")
-  ownerType    String?          @map("owner_type")
+  locationId   String        @id @map("location_id")
+  groupId      String?       @unique @map("group_id")
+  eventId      String?       @unique @map("event_id")
   name         String?
   address1     String?
   address2     String?
   zip          String?
   city         String?
-  fullAddress  String?          @map("full_address")
-  shortAddress String?          @map("short_address")
-  staticMapUrl String?          @map("static_map_url")
-  geoPoint     GeoPoint?
-  groups       IngestionScope[]
-  events       EventRecord[]
+  fullAddress  String?       @map("full_address")
+  shortAddress String?       @map("short_address")
+  staticMapUrl String?       @map("static_map_url")
+  latitude     Decimal?      @db.Decimal(10, 7)
+  longitude    Decimal?      @db.Decimal(10, 7)
+  group        ActionGroup?  @relation(fields: [groupId], references: [groupId], onDelete: Cascade)
+  event        EventRecord?  @relation(fields: [eventId], references: [sourceEventId], onDelete: Cascade)
 
   @@map("location_record")
-}
-
-model GeoPoint {
-  locationId String         @id @map("location_id")
-  type       String         @default("Point")
-  longitude  Decimal        @db.Decimal(10, 7)
-  latitude   Decimal        @db.Decimal(10, 7)
-  location   LocationRecord @relation(fields: [locationId], references: [locationId], onDelete: Cascade)
-
-  @@map("geo_point")
 }
 
 model EventRecord {
@@ -93,7 +110,6 @@ model EventRecord {
   description           String?
   timezone              String             @default("Europe/Paris")
   sourceUrl             String?            @map("source_url")
-  locationId            String?            @map("location_id")
   lastSeenPeriod        String?            @map("last_seen_period")
   updatedAt             DateTime           @updatedAt @map("updated_at")
   referenceVersion      String?            @map("reference_version")
@@ -107,11 +123,12 @@ model EventRecord {
   geographicDiagnostics Json?              @map("geographic_diagnostics")
   eventType             String?            @map("event_type")
   groupAttribution      String             @default("unknown") @map("group_attribution")
-  location              LocationRecord?    @relation(fields: [locationId], references: [locationId])
+  location              LocationRecord?
   period                ProcessingPeriod?  @relation(fields: [lastSeenPeriod], references: [periodToken])
   groupLinks            EventGroupLink[]
   observations          EventObservation[]
   subscriptions         Subscription[]
+  constituencyLinks     EventConstituencyLink[]
 
   @@index([countryCode])
   @@index([groupAttribution])
@@ -123,42 +140,42 @@ model EventRecord {
 }
 
 model EventGroupLink {
-  eventId            String         @map("event_id")
-  scopeId            String         @map("scope_id")
-  observedViaScopeId String         @map("observed_via_scope_id")
-  event              EventRecord    @relation(fields: [eventId], references: [sourceEventId], onDelete: Cascade)
-  group              IngestionScope @relation("GroupAttribution", fields: [scopeId], references: [scopeId], onDelete: Cascade)
-  observedVia        IngestionScope @relation("GroupAttributionSource", fields: [observedViaScopeId], references: [scopeId], onDelete: Cascade)
+  eventId              String        @map("event_id")
+  groupId              String        @map("group_id")
+  observedViaScheduleId String       @map("observed_via_schedule_id")
+  event                EventRecord   @relation(fields: [eventId], references: [sourceEventId], onDelete: Cascade)
+  group                ActionGroup   @relation("GroupAttribution", fields: [groupId], references: [groupId], onDelete: Cascade)
+  observedVia          ScopeSchedule @relation("GroupAttributionSource", fields: [observedViaScheduleId], references: [scheduleId], onDelete: Cascade)
 
-  @@id([eventId, scopeId, observedViaScopeId])
-  @@index([scopeId])
+  @@id([eventId, groupId, observedViaScheduleId])
+  @@index([groupId])
   @@map("event_group_link")
 }
 
 model EventObservation {
-  eventId          String         @map("event_id")
-  viaScopeId       String         @map("via_scope_id")
-  statedGroupCount Int            @map("stated_group_count")
-  firstSeenPeriod  String         @map("first_seen_period")
-  lastSeenPeriod   String         @map("last_seen_period")
-  event            EventRecord    @relation(fields: [eventId], references: [sourceEventId], onDelete: Cascade)
-  viaScope         IngestionScope @relation("ObservationSource", fields: [viaScopeId], references: [scopeId], onDelete: Cascade)
+  eventId          String        @map("event_id")
+  viaScheduleId    String        @map("via_schedule_id")
+  statedGroupCount Int           @map("stated_group_count")
+  firstSeenPeriod  String        @map("first_seen_period")
+  lastSeenPeriod   String        @map("last_seen_period")
+  event            EventRecord   @relation(fields: [eventId], references: [sourceEventId], onDelete: Cascade)
+  viaSchedule      ScopeSchedule @relation("ObservationSource", fields: [viaScheduleId], references: [scheduleId], onDelete: Cascade)
 
-  @@id([eventId, viaScopeId])
+  @@id([eventId, viaScheduleId])
   @@index([lastSeenPeriod])
   @@map("event_observation")
 }
 
 model Subscription {
-  id        String         @id
-  scopeId   String         @map("scope_id")
-  eventId   String?        @map("event_id")
-  userId    String?        @map("user_id")
-  createdAt DateTime       @default(now()) @map("created_at")
-  group     IngestionScope @relation(fields: [scopeId], references: [scopeId], onDelete: Cascade)
-  event     EventRecord?   @relation(fields: [eventId], references: [sourceEventId], onDelete: Cascade)
+  id        String       @id
+  groupId   String       @map("group_id")
+  eventId   String?      @map("event_id")
+  userId    String?      @map("user_id")
+  createdAt DateTime     @default(now()) @map("created_at")
+  group     ActionGroup  @relation(fields: [groupId], references: [groupId], onDelete: Cascade)
+  event     EventRecord? @relation(fields: [eventId], references: [sourceEventId], onDelete: Cascade)
 
-  @@index([scopeId])
+  @@index([groupId])
   @@index([eventId])
   @@map("subscription")
 }
@@ -185,33 +202,33 @@ model IngestionCycleMetric {
 }
 
 model IngestionLedger {
-  jobId       String           @id @map("job_id")
-  scopeId     String           @map("scope_id")
-  periodToken String           @map("period_token")
+  jobId       String        @id @map("job_id")
+  scheduleId  String        @map("schedule_id")
+  periodToken String        @map("period_token")
   status      String
-  attempts    Int              @default(0)
-  lastError   String?          @map("last_error")
-  workerId    String?          @map("worker_id")
-  createdAt   DateTime         @default(now()) @map("created_at")
-  updatedAt   DateTime         @updatedAt @map("updated_at")
-  group       IngestionScope   @relation(fields: [scopeId], references: [scopeId], onDelete: Cascade)
+  attempts    Int           @default(0)
+  lastError   String?       @map("last_error")
+  workerId    String?       @map("worker_id")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+  schedule    ScopeSchedule @relation(fields: [scheduleId], references: [scheduleId], onDelete: Cascade)
   period      ProcessingPeriod @relation(fields: [periodToken], references: [periodToken], onDelete: Cascade)
 
-  @@unique([scopeId, periodToken])
+  @@unique([scheduleId, periodToken])
   @@index([periodToken])
   @@map("ingestion_ledger")
 }
 
 model CalendarSnapshot {
-  snapshotId  String         @id @map("snapshot_id")
-  scopeId     String         @map("scope_id")
+  snapshotId  String      @id @map("snapshot_id")
+  groupId     String      @map("group_id")
   revision    Int
-  generatedAt DateTime       @map("generated_at")
+  generatedAt DateTime    @map("generated_at")
   status      String
-  eventIds    Json           @map("event_ids")
-  group       IngestionScope @relation(fields: [scopeId], references: [scopeId], onDelete: Cascade)
+  eventIds    Json        @map("event_ids")
+  group       ActionGroup @relation(fields: [groupId], references: [groupId], onDelete: Cascade)
 
-  @@index([scopeId, status, revision])
+  @@index([groupId, status, revision])
   @@map("calendar_snapshot")
 }
 
@@ -224,23 +241,27 @@ model EventTypeReference {
 }
 
 model GeographicReferenceVersion {
-  version          String                @id
-  status           String                @default("staged")
+  version          String                    @id
+  status           String                    @default("staged")
   source           String
-  publicationDate  String                @map("publication_date")
-  ingestedAt       DateTime              @map("ingested_at")
+  publicationDate  String                    @map("publication_date")
+  ingestedAt       DateTime                  @map("ingested_at")
   license          String
-  communeCount     Int                   @default(0) @map("commune_count")
-  departmentCount  Int                   @default(0) @map("department_count")
+  communeCount     Int                       @default(0) @map("commune_count")
+  departmentCount  Int                       @default(0) @map("department_count")
   checksum         String
-  validationErrors Json?                 @map("validation_errors")
+  validationErrors Json?                     @map("validation_errors")
   departments      DepartmentReference[]
   communes         CommuneReference[]
+  postalCodes      PostalCodeReference[]
+  communePostalCodes CommunePostalCode[]
   epcis            EpciReference[]
   epciMemberships  EpciMembership[]
+  constituencies   ConstituencyReference[]
 
   @@map("geographic_reference_version")
 }
+
 
 model DepartmentReference {
   versionId    String                     @map("version_id")
@@ -249,6 +270,7 @@ model DepartmentReference {
   communeCount Int                        @default(0) @map("commune_count")
   version      GeographicReferenceVersion @relation(fields: [versionId], references: [version], onDelete: Cascade)
   communes     CommuneReference[]
+  constituencies ConstituencyReference[]
 
   @@id([versionId, code])
   @@map("department_reference")
@@ -260,18 +282,41 @@ model CommuneReference {
   name                      String
   normalizedName            String                     @map("normalized_name")
   pronounFreeNormalizedName String                     @map("pronoun_free_normalized_name")
-  postalCodes               String[]                   @map("postal_codes")
   departmentCode            String                     @map("department_code")
   population                Int?
   version                   GeographicReferenceVersion @relation(fields: [versionId], references: [version], onDelete: Cascade)
   department                DepartmentReference        @relation(fields: [versionId, departmentCode], references: [versionId, code], onDelete: Cascade)
+  postalCodeLinks           CommunePostalCode[]
 
   @@id([versionId, inseeCode])
   @@index([versionId, normalizedName])
   @@index([versionId, pronounFreeNormalizedName])
   @@index([versionId, departmentCode])
-  @@index([postalCodes], type: Gin)
   @@map("commune_reference")
+}
+
+model PostalCodeReference {
+  versionId String                     @map("version_id")
+  code      String
+  version   GeographicReferenceVersion @relation(fields: [versionId], references: [version], onDelete: Cascade)
+  communes  CommunePostalCode[]
+
+  @@id([versionId, code])
+  @@map("postal_code_reference")
+}
+
+model CommunePostalCode {
+  versionId  String                     @map("version_id")
+  communeId  String                     @map("commune_id")
+  postalCode String                     @map("postal_code")
+  version    GeographicReferenceVersion @relation(fields: [versionId], references: [version], onDelete: Cascade)
+  commune    CommuneReference           @relation(fields: [versionId, communeId], references: [versionId, inseeCode], onDelete: Cascade)
+  postal     PostalCodeReference        @relation(fields: [versionId, postalCode], references: [versionId, code], onDelete: Cascade)
+
+  @@id([versionId, communeId, postalCode])
+  @@index([versionId, communeId])
+  @@index([versionId, postalCode])
+  @@map("commune_postal_code")
 }
 
 model EpciReference {
@@ -301,6 +346,32 @@ model EpciMembership {
   @@id([versionId, epciId, communeId])
   @@index([versionId, communeId])
   @@map("epci_membership")
+}
+
+
+model ConstituencyReference {
+  versionId   String                     @map("version_id")
+  code        String
+  name        String
+  departmentCode String                  @map("department_code")
+  version     GeographicReferenceVersion @relation(fields: [versionId], references: [version], onDelete: Cascade)
+  department  DepartmentReference        @relation(fields: [versionId, departmentCode], references: [versionId, code], onDelete: Cascade)
+  eventLinks  EventConstituencyLink[]
+
+  @@id([versionId, code])
+  @@map("constituency_reference")
+}
+
+
+model EventConstituencyLink {
+  eventId        String                @map("event_id")
+  versionId      String                @map("version_id")
+  constituencyCode String              @map("constituency_code")
+  event          EventRecord           @relation(fields: [eventId], references: [sourceEventId], onDelete: Cascade)
+  constituency   ConstituencyReference @relation(fields: [versionId, constituencyCode], references: [versionId, code], onDelete: Cascade)
+
+  @@id([eventId, versionId])
+  @@map("event_constituency_link")
 }
 
 model MapEventObservation {

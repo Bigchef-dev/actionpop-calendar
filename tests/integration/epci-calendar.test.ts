@@ -1,9 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  FilteredCalendarService,
-  type CalendarEvent,
-} from '../../packages/core/src/index.js';
+import { FilteredCalendarService, type CalendarEvent } from '../../packages/core/src/index.js';
 import { normalizeEpciName } from '../../packages/core/src/geography/epci-reference.js';
 import { CommuneNameResolver } from '../../packages/core/src/geography/commune-name-resolver.js';
 import { PostgresCalendarDatasetRepository } from '../../packages/core/src/persistence/postgres-calendar-repository.js';
@@ -12,6 +9,7 @@ import { PostgresGeographicReferenceRepository } from '../../packages/core/src/p
 import { PostgresSubjectSearch } from '../../packages/core/src/search/postgres-subject-search.js';
 import type { SubjectQuery } from '../../packages/core/src/search/subject-search-types.js';
 import { startIntegrationPostgres } from './postgres-setup.js';
+import { seedCommunes } from './reference-fixtures.js';
 
 const harness = await startIntegrationPostgres({ schema: 'test_epci_calendar' });
 const search = new PostgresSubjectSearch(harness.prisma);
@@ -57,13 +55,11 @@ beforeEach(async () => {
   await harness.prisma.departmentReference.create({
     data: { versionId: VERSION, code: '01', name: 'Ain', communeCount: 3 },
   });
-  await harness.prisma.communeReference.createMany({
-    data: [
-      commune('01001', 'Ambérieu'),
-      commune('01002', 'Bellegarde'),
-      commune('01003', 'HorsTerritoire'),
-    ],
-  });
+  await seedCommunes(harness.prisma, [
+    commune('01001', 'Ambérieu'),
+    commune('01002', 'Bellegarde'),
+    commune('01003', 'HorsTerritoire'),
+  ]);
   await harness.prisma.ingestionScope.create({
     data: {
       scopeId: 'npa-ain',
@@ -108,11 +104,7 @@ beforeEach(async () => {
     revision: 1,
     generatedAt: NOW.toISOString(),
     status: 'complete',
-    events: [
-      event('event-amb', '01001'),
-      event('event-bel', '01002'),
-      event('event-out', '01003'),
-    ],
+    events: [event('event-amb', '01001'), event('event-bel', '01002'), event('event-out', '01003')],
   });
 });
 

@@ -64,11 +64,30 @@ export class PostgresGeographicReferenceWriter {
             name: commune.name,
             normalizedName: commune.normalizedName,
             pronounFreeNormalizedName: commune.pronounFreeNormalizedName,
-            postalCodes: commune.postalCodes,
             departmentCode: commune.departmentCode,
             ...(commune.population === undefined ? {} : { population: commune.population }),
           })),
         });
+      }
+
+      const postalCodes = [
+        ...new Set(input.index.communes.flatMap((commune) => commune.postalCodes)),
+      ].sort();
+      for (const chunk of chunked(postalCodes, BATCH_SIZE)) {
+        await transaction.postalCodeReference.createMany({
+          data: chunk.map((code) => ({ versionId: input.version, code })),
+        });
+      }
+
+      const links = input.index.communes.flatMap((commune) =>
+        commune.postalCodes.map((postalCode) => ({
+          versionId: input.version,
+          communeId: commune.inseeCode,
+          postalCode,
+        })),
+      );
+      for (const chunk of chunked(links, BATCH_SIZE)) {
+        await transaction.communePostalCode.createMany({ data: chunk });
       }
 
       if (input.epcis !== undefined && input.epcis.length > 0) {

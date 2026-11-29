@@ -6,6 +6,8 @@ import {
   LEDGER_TRANSACTION_TIMEOUT_MS,
   parsePeriodToken,
   PostgresGroupRegistry,
+  scheduleIdForScope,
+  scopeIdFromScheduleId,
 } from '@actionpop/core';
 import type { PrismaClient } from '@prisma/client';
 
@@ -127,7 +129,7 @@ export class PostgresIngestionLedgerStore {
           data: [
             {
               jobId,
-              scopeId,
+              scheduleId: scheduleIdForScope(scopeId, kind as ScopeKind),
               periodToken: canonicalToken,
               status: patch.status,
               attempts,
@@ -156,7 +158,7 @@ export class PostgresIngestionLedgerStore {
     const value = await this.prisma.ingestionLedger.findUnique({ where: { jobId } });
     if (value === null) return undefined;
     return {
-      scopeId: value.scopeId,
+      scopeId: scopeIdFromScheduleId(value.scheduleId),
       periodToken: value.periodToken,
       status: value.status as IngestionLedgerStatus,
       attempts: value.attempts,

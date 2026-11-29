@@ -4,63 +4,59 @@ import type { PublishedEvent } from '../models/event.interface.js';
 import type { RegistryClient } from './postgres-group-registry.js';
 
 /**
- * Writes the event row and its address. Identity is the source identifier, so
- * re-ingesting the same event updates the same row and keeps its sequence.
+ * Writes the event row and its place. Identity is the source identifier, so
+ * re-ingesting the same event updates the same row and keeps its sequence. The place
+ * belongs to the event through `location_record.event_id`.
  */
 export async function upsertEventRecord(
   transaction: RegistryClient,
   event: PublishedEvent,
 ): Promise<void> {
-  const locationId = await upsertEventLocation(transaction, event);
+  const values = {
+    summary: event.name,
+    description: event.description ?? null,
+    startTime: new Date(event.startTime),
+    endTime: new Date(event.endTime),
+    contentHash: event.contentHash,
+    sequence: event.sequence,
+    status: event.status ?? 'ACTIVE',
+    ...geographyColumns(event),
+  };
 
   await transaction.eventRecord.upsert({
     where: { sourceEventId: event.sourceEventId },
     create: {
       sourceEventId: event.sourceEventId,
-      locationId,
-      summary: event.name,
-      description: event.description ?? null,
-      startTime: new Date(event.startTime),
-      endTime: new Date(event.endTime),
-      contentHash: event.contentHash,
-      sequence: event.sequence,
-      status: event.status ?? 'ACTIVE',
       timezone: 'Europe/Paris',
-      ...geographyColumns(event),
+      ...values,
     },
-    update: {
-      locationId,
-      summary: event.name,
-      description: event.description ?? null,
-      startTime: new Date(event.startTime),
-      endTime: new Date(event.endTime),
-      contentHash: event.contentHash,
-      sequence: event.sequence,
-      status: event.status ?? 'ACTIVE',
-      ...geographyColumns(event),
-    },
+    update: values,
   });
+  await upsertEventLocation(transaction, event);
 }
 
 /**
- * Stores the event address under a stable, event-scoped key and returns it, or
- * null when the source states no location. The address is not part of the event
- * identity, so re-ingesting the same event updates the same row.
+ * Stores the event place under a stable, event-scoped key, or removes it when the source
+ * states no location. Coordinates are part of the same row, so a place without a point
+ * still carries its textual address.
  */
 async function upsertEventLocation(
   transaction: RegistryClient,
   event: PublishedEvent,
-): Promise<string | null> {
+): Promise<void> {
   const locationId = `event:${event.sourceEventId}`;
   const location = event.location;
   if (location === null) {
-    await transaction.geoPoint.deleteMany({ where: { locationId } });
     await transaction.locationRecord.deleteMany({ where: { locationId } });
-    return null;
+    return;
   }
 
+  const coordinates = location.coordinates;
+  const [longitude, latitude] =
+    coordinates === undefined || coordinates === null ? [null, null] : coordinates.coordinates;
+
   const data = {
-    ownerType: 'EVENT',
+    eventId: event.sourceEventId,
     name: location.name ?? null,
     address1: location.address1 ?? null,
     address2: location.address2 ?? null,
@@ -68,6 +64,8 @@ async function upsertEventLocation(
     city: location.city ?? null,
     fullAddress: location.address ?? null,
     shortAddress: location.shortAddress ?? location.shortLocation ?? null,
+    latitude,
+    longitude,
   };
 
   await transaction.locationRecord.upsert({
@@ -75,21 +73,6 @@ async function upsertEventLocation(
     create: { locationId, ...data },
     update: data,
   });
-
-  const coordinates = location.coordinates;
-  if (coordinates === undefined || coordinates === null) {
-    await transaction.geoPoint.deleteMany({ where: { locationId } });
-    return locationId;
-  }
-
-  const [longitude, latitude] = coordinates.coordinates;
-  await transaction.geoPoint.upsert({
-    where: { locationId },
-    create: { locationId, type: 'Point', longitude, latitude },
-    update: { type: 'Point', longitude, latitude },
-  });
-
-  return locationId;
 }
 
 function geographyColumns(event: PublishedEvent) {

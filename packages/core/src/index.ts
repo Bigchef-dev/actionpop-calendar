@@ -71,3 +71,5 @@ export * from './discovery/map-listing.js';
 export * from './discovery/map-selection.js';
 export * from './persistence/postgres-map-discovery.js';
 export * from './persistence/ingestion-maintenance.js';
+export * from './persistence/ingestion-migration-audit.js';
+export * from './scopes/scope-schedule-id.js';

@@ -6,6 +6,7 @@ import {
   type GroupDetailSource,
 } from '../../apps/worker/src/geography/group-attachment-refresher.js';
 import { startIntegrationPostgres } from './postgres-setup.js';
+import { seedCommune } from './reference-fixtures.js';
 
 const harness = await startIntegrationPostgres({ schema: 'test_group_attachment' });
 const catalogue = new PostgresGroupCatalogueRepository(harness.prisma);
@@ -40,16 +41,14 @@ async function seedReference(): Promise<void> {
   });
   for (const commune of COMMUNES) {
     const departmentCode = commune.departmentCode ?? '69';
-    await harness.prisma.communeReference.create({
-      data: {
-        versionId: VERSION,
-        inseeCode: commune.code,
-        name: commune.name,
-        normalizedName: commune.name.toLowerCase(),
-        pronounFreeNormalizedName: commune.name.toLowerCase(),
-        postalCodes: ['69000'],
-        departmentCode,
-      },
+    await seedCommune(harness.prisma, {
+      versionId: VERSION,
+      inseeCode: commune.code,
+      name: commune.name,
+      normalizedName: commune.name.toLowerCase(),
+      pronounFreeNormalizedName: commune.name.toLowerCase(),
+      postalCodes: ['69000'],
+      departmentCode,
     });
   }
 }
@@ -148,7 +147,11 @@ describe('group geographic attachment from a stated address', () => {
       where: { locationId: 'group:group-address' },
     });
 
-    expect(location).toMatchObject({ ownerType: 'GROUP', zip: '42000', city: 'Saint-Étienne' });
+    expect(location).toMatchObject({
+      groupId: 'group-address',
+      zip: '42000',
+      city: 'Saint-Étienne',
+    });
     expect(Number(point?.latitude)).toBeCloseTo(45.43393, 5);
     expect(Number(point?.longitude)).toBeCloseTo(4.388326, 5);
   });

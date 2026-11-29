@@ -16,6 +16,8 @@ export type DirectoryClient = Prisma.TransactionClient;
 /**
  * Applies a complete map directory to the group registry. The caller validates the
  * whole response first: an incomplete directory must change nothing.
+ *
+ * Published identity goes to `action_group`, scheduling state to `scope_schedule`.
  */
 export async function synchronizeGroupDirectory(
   client: DirectoryClient,
@@ -47,24 +49,44 @@ export async function synchronizeGroupDirectory(
     );
 
     await client.$executeRaw(Prisma.sql`
-      INSERT INTO "ingestion_scope" (
-        "scope_id", "scope_key", "scope_kind", "display_name", "discovery_source", "map_status",
-        "retrieval_status", "stopped_at", "stopped_reason", "country_code"
-      )
-      SELECT "scope_id", "scope_key", 'group', "display_name", 'directory', "map_status",
-             "retrieval_status", "stopped_at", "stopped_reason", "country_code"
+      INSERT INTO "action_group" ("group_id", "display_name", "map_status", "country_code")
+      SELECT "scope_id", "display_name", "map_status", "country_code"
       FROM (VALUES ${values}) AS incoming(
         "scope_id", "scope_key", "display_name", "map_status", "retrieval_status",
         "stopped_at", "stopped_reason", "country_code"
       )
-      ON CONFLICT ("scope_kind", "scope_key") DO UPDATE SET
-        "display_name" = EXCLUDED."display_name",
-        "country_code" = EXCLUDED."country_code",
-        "map_status" = EXCLUDED."map_status",
+      ON CONFLICT DO NOTHING
+    `);
+
+    await client.$executeRaw(Prisma.sql`
+      UPDATE "action_group" AS group_row
+      SET "display_name" = incoming."display_name",
+          "country_code" = incoming."country_code",
+          "map_status" = incoming."map_status"
+      FROM (VALUES ${values}) AS incoming(
+        "scope_id", "scope_key", "display_name", "map_status", "retrieval_status",
+        "stopped_at", "stopped_reason", "country_code"
+      )
+      WHERE lower(btrim(group_row."group_id")) = incoming."scope_key"
+    `);
+
+    await client.$executeRaw(Prisma.sql`
+      INSERT INTO "scope_schedule" (
+        "schedule_id", "subject_kind", "group_id", "discovery_source", "retrieval_status",
+        "stopped_at", "stopped_reason"
+      )
+      SELECT 'group:' || group_row."group_id", 'group', group_row."group_id", 'directory',
+             incoming."retrieval_status", incoming."stopped_at", incoming."stopped_reason"
+      FROM (VALUES ${values}) AS incoming(
+        "scope_id", "scope_key", "display_name", "map_status", "retrieval_status",
+        "stopped_at", "stopped_reason", "country_code"
+      )
+      JOIN "action_group" AS group_row ON lower(btrim(group_row."group_id")) = incoming."scope_key"
+      ON CONFLICT ("group_id") DO UPDATE SET
         "retrieval_status" = EXCLUDED."retrieval_status",
         "stopped_at" = CASE
           WHEN EXCLUDED."retrieval_status" = 'active' THEN NULL
-          ELSE COALESCE("ingestion_scope"."stopped_at", EXCLUDED."stopped_at")
+          ELSE COALESCE("scope_schedule"."stopped_at", EXCLUDED."stopped_at")
         END,
         "stopped_reason" = CASE
           WHEN EXCLUDED."retrieval_status" = 'active' THEN NULL
@@ -75,11 +97,13 @@ export async function synchronizeGroupDirectory(
 
   const keys = entries.map((entry) => normalizeScopeIdentity(entry.id));
   const absentClause =
-    keys.length === 0 ? Prisma.empty : Prisma.sql`AND "scope_key" NOT IN (${Prisma.join(keys)})`;
+    keys.length === 0
+      ? Prisma.empty
+      : Prisma.sql`AND lower(btrim("group_id")) NOT IN (${Prisma.join(keys)})`;
 
   await client.$executeRaw(Prisma.sql`
-    UPDATE "ingestion_scope" SET "map_status" = 'removed'
-    WHERE "scope_kind" = 'group' AND "map_status" IN ('listed', 'inactive')
+    UPDATE "action_group" SET "map_status" = 'removed'
+    WHERE "map_status" IN ('listed', 'inactive')
     ${absentClause}
   `);
 }
