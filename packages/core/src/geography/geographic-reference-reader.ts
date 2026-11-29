@@ -1,5 +1,6 @@
 import type {
   CommuneReferenceRecord,
+  ConstituencyReferenceRecord,
   DepartmentReferenceRecord,
   GeographicReferenceVersionRecord,
 } from './reference-types.js';
@@ -16,4 +17,10 @@ export interface GeographicReferenceReader {
     codes: readonly string[],
   ): Promise<CommuneReferenceRecord[]>;
   resolveEpcis?(ids: readonly string[]): Promise<CommuneNameResolution>;
+  /** Legislative constituencies of one department; empty when the export is absent. */
+  findConstituenciesByDepartment?(
+    version: string,
+    departmentCode: string,
+  ): Promise<ConstituencyReferenceRecord[]>;
+  findConstituency?(version: string, code: string): Promise<ConstituencyReferenceRecord | null>;
 }

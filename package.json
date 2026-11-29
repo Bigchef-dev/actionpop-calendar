@@ -48,6 +48,7 @@
     "schema:parity": "node scripts/model-parity.mjs",
     "dev:worker": "pnpm dev:infra || echo 'WARN: could not start Docker dependencies; start Redis and Postgres manually.'; pnpm db:setup && pnpm --filter @actionpop/core build && pnpm --filter @actionpop/worker dev",
     "dev:workers": "bash scripts/dev-workers.sh",
+    "dev:geo-refresh": "bash scripts/dev-geo-refresh.sh",
     "start:worker": "pnpm --filter @actionpop/core build && pnpm --filter @actionpop/worker build && node apps/worker/dist/main.js",
     "worker:cli": "pnpm --filter @actionpop/core build && pnpm --filter @actionpop/worker build && node apps/worker/dist/cli.js",
     "worker:cli:dev": "pnpm --filter @actionpop/core build && pnpm --filter @actionpop/worker exec tsx src/cli.ts"

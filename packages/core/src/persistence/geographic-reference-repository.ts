@@ -5,6 +5,7 @@ import type { CommuneNameResolution } from '../calendar-filters/calendar-criteri
 import { isEpciKind } from '../geography/epci-reference.js';
 import type {
   CommuneReferenceRecord,
+  ConstituencyReferenceRecord,
   DepartmentReferenceRecord,
   GeographicReferenceVersionRecord,
 } from '../geography/reference-types.js';
@@ -93,6 +94,29 @@ export class PostgresGeographicReferenceRepository implements GeographicReferenc
     return rows.map(toCommuneRecord);
   }
 
+  public async findConstituenciesByDepartment(
+    version: string,
+    departmentCode: string,
+  ): Promise<ConstituencyReferenceRecord[]> {
+    const rows = await this.prisma.constituencyReference.findMany({
+      where: { versionId: version, departmentCode },
+      select: { code: true, name: true, departmentCode: true },
+      orderBy: { code: 'asc' },
+    });
+    return rows.map(toConstituencyRecord);
+  }
+
+  public async findConstituency(
+    version: string,
+    code: string,
+  ): Promise<ConstituencyReferenceRecord | null> {
+    const row = await this.prisma.constituencyReference.findUnique({
+      where: { versionId_code: { versionId: version, code } },
+      select: { code: true, name: true, departmentCode: true },
+    });
+    return row === null ? null : toConstituencyRecord(row);
+  }
+
   public async resolveEpcis(ids: readonly string[]): Promise<CommuneNameResolution> {
     const version = await this.findActiveVersion();
     if (version === null) {
@@ -159,6 +183,14 @@ export class PostgresGeographicReferenceRepository implements GeographicReferenc
       diagnostics: [],
     };
   }
+}
+
+function toConstituencyRecord(row: {
+  code: string;
+  name: string;
+  departmentCode: string;
+}): ConstituencyReferenceRecord {
+  return { code: row.code, name: row.name, departmentCode: row.departmentCode };
 }
 
 function toVersionRecord(row: {

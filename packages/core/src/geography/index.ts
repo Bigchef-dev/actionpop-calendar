@@ -19,3 +19,4 @@ export * from './reference-types.js';
 export * from './reference-validation.js';
 export * from './epci-reference.js';
 export * from './epci-reference-validation.js';
+export * from './constituency-geojson.js';

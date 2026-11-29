@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { config } from 'dotenv';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import {
@@ -21,6 +22,11 @@ const publicationDate =
 const epciPath = process.env.GEOGRAPHIC_EPCI_PATH;
 // Official "liste des groupements" export: authoritative identity and legal nature.
 const epciGroupementsPath = process.env.GEOGRAPHIC_EPCI_GROUPEMENTS_PATH;
+// Legislative constituencies: GeoJSON export. Defaults to the bundled dataset when present.
+const DEFAULT_CONSTITUENCIES = 'data/circonscriptions-legislatives-p20.geojson';
+const constituenciesPath =
+  process.env.GEOGRAPHIC_CONSTITUENCIES_PATH ??
+  (existsSync(resolve(process.cwd(), DEFAULT_CONSTITUENCIES)) ? DEFAULT_CONSTITUENCIES : undefined);
 
 if (process.env.DATABASE_URL === undefined || process.env.DATABASE_URL.trim() === '') {
   console.error('DATABASE_URL is missing. Define it in .env or .env.local.');
@@ -31,6 +37,7 @@ console.log(`Geographic reference refresh: ${communesPath} (publication date ${p
 console.log(
   `EPCI reference: ${epciGroupementsPath ?? epciPath ?? 'derived from the commune dataset'}`,
 );
+console.log(`Constituency reference: ${constituenciesPath ?? 'none'}`);
 
 const prisma = createPostgresClient(process.env.DATABASE_URL);
 try {
@@ -45,6 +52,9 @@ try {
       ...(epciGroupementsPath === undefined || epciGroupementsPath.trim() === ''
         ? {}
         : { epciGroupementsPath }),
+      ...(constituenciesPath === undefined || constituenciesPath.trim() === ''
+        ? {}
+        : { constituenciesPath }),
     },
     new PostgresGeographicReferenceWriter(prisma),
   );
