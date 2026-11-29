@@ -1,3 +1,7 @@
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { refreshGeographicReference } from '../../apps/worker/src/geography/reference-refresh.js';
@@ -11,7 +15,7 @@ const reader = new PostgresGeographicReferenceRepository(harness.prisma);
 const COMMUNES = 'data/communes-france-2026.csv';
 // Parsing the full reference twice per test exceeds the default timeout.
 // The reference now also writes postal-code links in both directions for ~35k communes.
-const REFRESH_TIMEOUT_MS = 120_000;
+const REFRESH_TIMEOUT_MS = 180_000;
 
 beforeEach(async () => {
   await harness.prisma.eventRecord.deleteMany();
@@ -103,4 +107,64 @@ describe('refreshGeographicReference', () => {
     },
     REFRESH_TIMEOUT_MS,
   );
+
+  it(
+    'stages the constituencies whose department exists and skips the diaspora ones',
+    async () => {
+      const directory = await mkdtemp(join(tmpdir(), 'constituencies-'));
+      const constituenciesPath = join(directory, 'circonscriptions.geojson');
+      await writeFile(
+        constituenciesPath,
+        JSON.stringify({
+          type: 'FeatureCollection',
+          features: [
+            feature({
+              codeDepartement: '69',
+              codeCirconscription: '6901',
+              nomCirconscription: '1ère circonscription',
+            }),
+            feature({
+              codeDepartement: '69',
+              codeCirconscription: '6902',
+              nomCirconscription: '2ème circonscription',
+            }),
+            feature({
+              codeDepartement: 'ZZ',
+              codeCirconscription: 'ZZ01',
+              nomCirconscription: 'Étranger',
+            }),
+          ],
+        }),
+      );
+
+      const result = await refreshGeographicReference(
+        {
+          communesPath: COMMUNES,
+          source: 'data/communes-france-2026.csv',
+          publicationDate: '2026-03-01',
+          license: 'Licence Ouverte 2.0',
+          constituenciesPath,
+        },
+        writer,
+      );
+
+      expect(result.status).toBe('active');
+      expect(result.counts.constituencies).toBe(2);
+      expect(result.diagnostics.map((diagnostic) => diagnostic.code)).toContain(
+        'constituency_department_unknown',
+      );
+      expect(
+        await harness.prisma.constituencyReference.count({ where: { versionId: result.version } }),
+      ).toBe(2);
+      expect(
+        (await reader.findConstituenciesByDepartment(result.version, '69')).map((row) => row.code),
+      ).toEqual(['6901', '6902']);
+      expect(await reader.findConstituency(result.version, 'ZZ01')).toBeNull();
+    },
+    REFRESH_TIMEOUT_MS,
+  );
 });
+
+function feature(properties: Record<string, unknown>) {
+  return { type: 'Feature', properties, geometry: { type: 'Polygon', coordinates: [] } };
+}

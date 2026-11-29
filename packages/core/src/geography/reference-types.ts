@@ -52,6 +52,12 @@ export interface PostalCodeReferenceRecord {
   code: string;
 }
 
+export interface ConstituencyReferenceRecord {
+  code: string;
+  name: string;
+  departmentCode: string;
+}
+
 export interface GeographicReferenceVersionRecord {
   version: string;
   status: string;

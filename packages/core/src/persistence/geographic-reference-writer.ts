@@ -4,6 +4,7 @@ import { STAGE_TRANSACTION_TIMEOUT_MS } from '../config/defaults.config.js';
 import type { IndexedReference } from '../geography/commune-name-index.js';
 import type { Diagnostic } from '../geography/reference-types.js';
 import type { EpciMembershipRecord, EpciReferenceRecord } from '../geography/epci-reference.js';
+import type { ConstituencyReferenceRecord } from '../geography/reference-types.js';
 
 export interface StageReferenceInput {
   version: string;
@@ -13,6 +14,7 @@ export interface StageReferenceInput {
   index: IndexedReference;
   epcis?: readonly EpciReferenceRecord[];
   epciMemberships?: readonly EpciMembershipRecord[];
+  constituencies?: readonly ConstituencyReferenceRecord[];
 }
 
 export type ActivationResult =
@@ -103,6 +105,19 @@ export class PostgresGeographicReferenceWriter {
           })),
         });
       }
+      if (input.constituencies !== undefined && input.constituencies.length > 0) {
+        for (const chunk of chunked([...input.constituencies], BATCH_SIZE)) {
+          await transaction.constituencyReference.createMany({
+            data: chunk.map((constituency) => ({
+              versionId: input.version,
+              code: constituency.code,
+              name: constituency.name,
+              departmentCode: constituency.departmentCode,
+            })),
+          });
+        }
+      }
+
       if (input.epciMemberships !== undefined && input.epciMemberships.length > 0) {
         await transaction.epciMembership.createMany({
           data: input.epciMemberships.map((membership) => ({
