@@ -8,9 +8,9 @@
   },
   "dependencies": {
     "@actionpop/core": "workspace:*",
-    "bullmq": "^6.5.2",
-    "ioredis": "^6.0.0",
-    "undici": "^8.12.3"
+    "bullmq": "^6.7.10",
+    "ioredis": "^6.1.0",
+    "undici": "^8.13.1"
   },
   "exports": {
     ".": {
