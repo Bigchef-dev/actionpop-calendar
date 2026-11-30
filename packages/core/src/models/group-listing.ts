@@ -36,6 +36,8 @@ export interface GroupAreaCriteria {
   readonly country?: string;
   readonly department?: string;
   readonly communeIds?: readonly string[];
+  /** When set, only groups whose stated certification matches are returned. */
+  readonly certified?: boolean;
   readonly referenceVersion: string;
 }
 

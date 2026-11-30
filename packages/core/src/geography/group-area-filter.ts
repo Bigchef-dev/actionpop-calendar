@@ -5,7 +5,7 @@ import {
   readSingle,
   type CalendarFilterDiagnostic,
 } from '../calendar-filters/calendar-filter-parameters.js';
-import { parsePaging, parameterDiagnostics } from './group-area-parameters.js';
+import { parseCertified, parsePaging, parameterDiagnostics } from './group-area-parameters.js';
 
 /**
  * Parses the geographic area of a group listing with the project's existing vocabulary.
@@ -28,6 +28,7 @@ export interface ParsedGroupArea {
   readonly communeIds?: readonly string[];
   readonly communeNames?: readonly string[];
   readonly epciIds?: readonly string[];
+  readonly certified?: boolean;
   readonly limit: number;
   readonly offset: number;
 }
@@ -51,6 +52,8 @@ export function parseGroupArea(query: Record<string, string | undefined>): Group
   if (limit.diagnostic !== undefined) diagnostics.push(limit.diagnostic);
   const offset = parsePaging(query['offset'], 'offset');
   if (offset.diagnostic !== undefined) diagnostics.push(offset.diagnostic);
+  const certified = parseCertified(query['certified']);
+  if (certified.diagnostic !== undefined) diagnostics.push(certified.diagnostic);
 
   if (diagnostics.length > 0) return { ok: false, diagnostics };
 
@@ -72,6 +75,7 @@ export function parseGroupArea(query: Record<string, string | undefined>): Group
     ...(communeIds.length === 0 ? {} : { communeIds }),
     ...(communeNames.values === undefined ? {} : { communeNames: communeNames.values }),
     ...(epci.values === undefined ? {} : { epciIds: epci.values }),
+    ...(certified.value === undefined ? {} : { certified: certified.value }),
     limit: limit.value ?? GROUP_LISTING_LIMIT.default,
     offset: offset.value ?? 0,
   };

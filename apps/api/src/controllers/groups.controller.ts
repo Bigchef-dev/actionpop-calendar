@@ -45,6 +45,11 @@ export class GroupsController {
   @ApiQuery({ name: 'commune', required: false, description: 'Alias of insee_commune' })
   @ApiQuery({ name: 'commune_name', required: false, description: 'Comma-separated commune names' })
   @ApiQuery({ name: 'epci', required: false, description: 'Comma-separated EPCI identifiers' })
+  @ApiQuery({
+    name: 'certified',
+    required: false,
+    description: 'When true, only certified groups; when false, only uncertified groups',
+  })
   @ApiQuery({ name: 'limit', required: false, description: 'Page size, 1 to 200. Default 50' })
   @ApiQuery({
     name: 'offset',

@@ -12,6 +12,7 @@ export const GROUP_AREA_PARAMETERS = [
   'commune',
   'commune_name',
   'epci',
+  'certified',
   'limit',
   'offset',
 ] as const;
@@ -63,6 +64,26 @@ export function parsePaging(raw: string | undefined, field: 'limit' | 'offset'):
     };
   }
   return { value: parsed };
+}
+
+export interface ParsedCertified {
+  readonly value?: boolean;
+  readonly diagnostic?: CalendarFilterDiagnostic;
+}
+
+export function parseCertified(raw: string | undefined): ParsedCertified {
+  if (raw === undefined) return {};
+  const value = raw.trim().toLowerCase();
+  if (value === 'true') return { value: true };
+  if (value === 'false') return { value: false };
+  return {
+    diagnostic: {
+      code: 'certified_invalid',
+      field: 'certified',
+      message: 'certified must be "true" or "false"',
+      severity: 'error',
+    },
+  };
 }
 
 export function parameterDiagnostics(

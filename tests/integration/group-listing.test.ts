@@ -18,6 +18,7 @@ interface SeedOptions {
   readonly departmentCode?: string | null;
   readonly countryCode?: string | null;
   readonly status?: string | null;
+  readonly certified?: boolean | null;
 }
 
 async function seedGroup(options: SeedOptions): Promise<void> {
@@ -34,6 +35,7 @@ async function seedGroup(options: SeedOptions): Promise<void> {
       departmentCode: options.departmentCode ?? null,
       countryCode: options.countryCode ?? 'FR',
       geographicStatus: options.status ?? 'resolved',
+      certified: options.certified === undefined ? null : options.certified,
       enrichedAt: new Date(),
     },
   });
@@ -112,6 +114,24 @@ describe('group territory listing', () => {
 
     expect(result.items.map((item) => item.id)).toEqual(['listed', 'unlisted']);
     expect(result.total).toBe(2);
+  });
+
+  it('filters by certification when the criterion is supplied', async () => {
+    await seedGroup({ scopeId: 'certified', departmentCode: '69', certified: true });
+    await seedGroup({ scopeId: 'uncertified', departmentCode: '69', certified: false });
+    await seedGroup({ scopeId: 'unknown', departmentCode: '69' });
+
+    const certified = await listing.list(
+      { department: '69', referenceVersion: VERSION, certified: true },
+      { limit: 50, offset: 0 },
+    );
+    const uncertified = await listing.list(
+      { department: '69', referenceVersion: VERSION, certified: false },
+      { limit: 50, offset: 0 },
+    );
+
+    expect(certified.items.map((item) => item.id)).toEqual(['certified']);
+    expect(uncertified.items.map((item) => item.id)).toEqual(['uncertified']);
   });
 
   it('orders by published name and then identifier', async () => {

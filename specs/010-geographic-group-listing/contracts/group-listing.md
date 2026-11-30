@@ -31,6 +31,7 @@ GET /groups?department=69&insee_commune=69123&limit=50&offset=0
 | `commune`       | no       | comma-separated | Alias of `insee_commune`; both are unioned into one commune dimension | `69123`             |
 | `commune_name`  | no       | comma-separated | Commune name, exact after normalization, or its pronoun-free alias    | `Lyon,Villeurbanne` |
 | `epci`          | no       | comma-separated | EPCI identifier, resolved to its active commune membership            | `200054781`         |
+| `certified`     | no       | no              | `true` keeps only certified groups, `false` only uncertified ones     | `true`              |
 | `limit`         | no       | no              | Page size, 1..200. Default 50                                         | `100`               |
 | `offset`        | no       | no              | Number of matching groups skipped, ≥ 0. Default 0                     | `50`                |
 
@@ -48,6 +49,7 @@ this contract and are rejected.
 | `insee_commune`/`commune` code absent from the active version | `400` `commune_invalid`, naming the code                          |
 | `department` absent from the active version                   | `400` `department_invalid`, naming the code                       |
 | `epci` unknown or inactive                                    | `400` `epci_invalid`                                              |
+| `certified` not `true` or `false`                             | `400` `certified_invalid`                                         |
 | `limit` outside 1..200 or not an integer                      | `400` `limit_invalid`                                             |
 | `offset` negative or not an integer                           | `400` `offset_invalid`                                            |
 
