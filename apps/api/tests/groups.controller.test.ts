@@ -202,6 +202,39 @@ describe('GET /groups', () => {
     });
   });
 
+  it('passes the certified filter to the reader', async () => {
+    const reader = new StubReader();
+    const app = await buildAppWith(reader);
+
+    const certified = await app.inject({
+      method: 'GET',
+      url: '/groups?department=69&certified=true',
+    });
+    const uncertified = await app.inject({
+      method: 'GET',
+      url: '/groups?department=69&certified=false',
+    });
+
+    expect(certified.statusCode).toBe(200);
+    expect(uncertified.statusCode).toBe(200);
+    expect(reader.queries[0]).toMatchObject({ certified: true });
+    expect(reader.queries[1]).toMatchObject({ certified: false });
+  });
+
+  it('rejects a certified value that is not a boolean', async () => {
+    const app = await buildAppWith(new StubReader());
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/groups?department=69&certified=maybe',
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({
+      diagnostics: [{ code: 'certified_invalid', field: 'certified' }],
+    });
+  });
+
   it('answers 503 when the data source is unavailable', async () => {
     const reader = new StubReader();
     reader.fail = true;

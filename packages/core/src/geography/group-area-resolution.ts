@@ -68,6 +68,7 @@ export async function resolveGroupArea(
     ...(parsed.country === undefined ? {} : { country: parsed.country }),
     ...(parsed.department === undefined ? {} : { department: parsed.department }),
     ...(communeIds.length === 0 ? {} : { communeIds }),
+    ...(parsed.certified === undefined ? {} : { certified: parsed.certified }),
     referenceVersion,
   };
   return { ok: true, criteria };

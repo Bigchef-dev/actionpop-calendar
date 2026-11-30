@@ -363,11 +363,13 @@ GET /groups?department=42&limit=50
 GET /groups?insee_commune=42218&limit=2&offset=2
 GET /groups?commune_name=Lyon&department=69
 GET /groups?epci=200054781
+GET /groups?department=69&certified=true
 ```
 
-It accepts `country`, `department`, `insee_commune` (or its alias `commune`), `commune_name` and
-`epci`, with the semantics of the calendar feed: OR inside one parameter, AND across parameters,
-one commune dimension. Each item carries the group's identity, published name, location context
+It accepts `country`, `department`, `insee_commune` (or its alias `commune`), `commune_name`,
+`epci` and `certified`, with the semantics of the calendar feed: OR inside one parameter, AND
+across parameters, one commune dimension. `certified=true` keeps only certified groups and
+`certified=false` only uncertified ones; absent, no certification filter applies. Each item carries the group's identity, published name, location context
 (country, department, commune, coordinates) and the calendar reference to use verbatim, so a
 group with no upcoming event is still discoverable. A group belongs to an area through its own
 attached position, never through the events it organizes. An unknown identifier answers `400`,

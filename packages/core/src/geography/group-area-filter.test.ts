@@ -58,6 +58,15 @@ describe('parseGroupArea', () => {
     expect(codes({ group: 'npa-lyon' })).toEqual(['filter_parameter_unsupported']);
   });
 
+  it('parses the certified filter in both directions', () => {
+    expect(ok({ department: '69', certified: 'true' }).certified).toBe(true);
+    expect(ok({ department: '69', certified: 'false' }).certified).toBe(false);
+  });
+
+  it('rejects a certified value that is not a boolean', () => {
+    expect(codes({ department: '69', certified: 'maybe' })).toEqual(['certified_invalid']);
+  });
+
   it('rejects an unknown parameter', () => {
     expect(codes({ foo: 'bar' })).toEqual(['filter_parameter_unknown']);
   });

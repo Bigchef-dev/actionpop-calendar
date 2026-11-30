@@ -187,6 +187,10 @@ that repeated reads of an unchanged area are stable.
   and contract.
 - **FR-016**: The listing MUST preserve the canonical terminology of the project: the machine
   value is `group`, and no human-readable French label appears as a machine value.
+- **FR-017**: The listing MUST accept an optional `certified` boolean criterion: `true` returns
+  only certified groups, `false` only uncertified groups, and an absent value applies no
+  certification filter. Any other value MUST be rejected with a diagnosable validation answer,
+  and the criterion MUST NOT substitute for an area criterion.
 
 ### Key Entities
 

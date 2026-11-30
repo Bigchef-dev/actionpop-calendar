@@ -55,6 +55,7 @@ export class PostgresGroupListing implements GroupListingReader {
       ...(criteria.communeIds === undefined || criteria.communeIds.length === 0
         ? {}
         : { communeId: { in: [...criteria.communeIds] } }),
+      ...(criteria.certified === undefined ? {} : { certified: criteria.certified }),
     };
 
     const [rows, total] = await Promise.all([
