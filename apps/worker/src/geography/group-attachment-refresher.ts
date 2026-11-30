@@ -31,7 +31,8 @@ import {
 } from './group-attachment-outcome.js';
 
 /**
- * Attaches the listed groups of one reference version to a commune, department and country.
+ * Attaches the eligible groups of one reference version to a commune, department and country.
+ * Both map-listed and event-discovered (`unlisted`) active groups are eligible.
  *
  * The rule is the event rule, unchanged: the group detail states the same `location` shape as an
  * event, so its address goes through the same enricher and the same reference data. Nothing here

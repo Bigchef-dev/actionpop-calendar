@@ -60,7 +60,7 @@ export async function countGroupScopes(client: RegistryClient): Promise<GroupReg
       count(*) FILTER (WHERE group_row."map_status" = 'unlisted') AS unlisted,
       count(*) FILTER (WHERE schedule."retrieval_status" LIKE 'stopped_%') AS stopped,
       count(*) FILTER (
-        WHERE group_row."map_status" = 'listed'
+        WHERE group_row."map_status" IN ('listed', 'unlisted')
           AND schedule."retrieval_status" = 'active'
           AND (group_row."geographic_status" IS NULL OR group_row."geographic_status" <> 'resolved')
       ) AS unattached

@@ -229,6 +229,68 @@ describe('group geographic attachment from a stated address', () => {
     expect(reports.at(-1)).toEqual({ processed: 3, total: 3, failed: 0 });
   });
 
+  it('attaches an unlisted group discovered from an event payload', async () => {
+    const source = new StubSource();
+    source.details.set(
+      'group-unlisted',
+      detail({ departement: '69', country: 'FR', commune: { name: 'Lyon' } }),
+    );
+    await harness.prisma.ingestionScope.create({
+      data: {
+        scopeId: 'group-unlisted',
+        scopeKey: 'group-unlisted',
+        scopeKind: 'group',
+        displayName: 'Group unlisted',
+        mapStatus: 'unlisted',
+        retrievalStatus: 'active',
+        discoverySource: 'event_payload',
+      },
+    });
+
+    const outcome = await new PostgresGroupAttachmentRefresher(harness.prisma, source).refresh(
+      VERSION,
+    );
+    const stored = await harness.prisma.ingestionScope.findUnique({
+      where: { scopeId: 'group-unlisted' },
+    });
+
+    expect(outcome.resolved).toBe(1);
+    expect(stored).toMatchObject({
+      mapStatus: 'unlisted',
+      communeId: '69123',
+      geographicStatus: 'resolved',
+    });
+  });
+
+  it('does not attach a removed group', async () => {
+    const source = new StubSource();
+    source.details.set(
+      'group-removed',
+      detail({ departement: '69', country: 'FR', commune: { name: 'Lyon' } }),
+    );
+    await harness.prisma.ingestionScope.create({
+      data: {
+        scopeId: 'group-removed',
+        scopeKey: 'group-removed',
+        scopeKind: 'group',
+        displayName: 'Group removed',
+        mapStatus: 'removed',
+        retrievalStatus: 'active',
+      },
+    });
+
+    const outcome = await new PostgresGroupAttachmentRefresher(harness.prisma, source).refresh(
+      VERSION,
+    );
+    const stored = await harness.prisma.ingestionScope.findUnique({
+      where: { scopeId: 'group-removed' },
+    });
+
+    expect(outcome.resolved).toBe(0);
+    expect(outcome.skipped).toBe(0);
+    expect(stored).toMatchObject({ geographicStatus: null });
+  });
+
   it('does not re-read a fresh attachment', async () => {
     const source = new StubSource();
     source.details.set(

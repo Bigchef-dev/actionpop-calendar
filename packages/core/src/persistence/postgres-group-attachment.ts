@@ -27,6 +27,11 @@ export interface AttachmentWrite {
 /**
  * Groups worth reading upstream again: never attached, attached against another reference
  * version, or last read long enough ago that their stated address may have moved.
+ *
+ * The map directory is not a complete list of action groups: it omits active groups that are
+ * only discoverable through the event payloads they state. Those groups are `unlisted` yet
+ * retrieved, so they are enriched like a listed group. A removed group is no longer advertised
+ * and is left out.
  */
 export async function selectAttachmentCandidates(
   client: RegistryClient,
@@ -37,7 +42,7 @@ export async function selectAttachmentCandidates(
     SELECT group_row."group_id"
     FROM "action_group" AS group_row
     JOIN "scope_schedule" AS schedule ON schedule."group_id" = group_row."group_id"
-    WHERE group_row."map_status" = 'listed'
+    WHERE group_row."map_status" IN ('listed', 'unlisted')
       AND schedule."retrieval_status" = 'active'
       AND (
         group_row."geographic_status" IS NULL

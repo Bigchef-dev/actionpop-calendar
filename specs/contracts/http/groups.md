@@ -66,8 +66,10 @@ Successful identification of an area that holds no group is **not** a validation
   same rules and reference version as an event. A group whose address does not resolve to a
   commune matches only the criteria its remaining context satisfies — typically only its stated
   `country` — and is never placed by guesswork.
-- Only groups with `map_status = listed`, `retrieval_status = active` and a non-empty name are
-  eligible. Unlisted, inactive and removed groups are excluded, and the exclusion is counted.
+- Only groups with `map_status IN ('listed', 'unlisted')`, `retrieval_status = 'active'` and a
+  non-empty name are eligible. `unlisted` groups are discovered through event payloads and are
+  real action groups even when the map directory omits them; inactive and removed groups are
+  excluded, and the exclusion is counted.
 - A group appears at most once, even when it matches several values of a dimension.
 - Ordering is the published name ascending under the database collation, then the group identifier ascending, so
   two reads of an unchanged area are identical.

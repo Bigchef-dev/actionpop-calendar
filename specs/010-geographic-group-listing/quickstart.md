@@ -3,7 +3,7 @@
 **Spec**: [spec.md](spec.md) · **Contract**: [contracts/group-listing.md](contracts/group-listing.md) ·
 **Data model**: [data-model.md](data-model.md)
 
-This guide proves the feature end-to-end: the catalogue is synchronized, each listed group's
+This guide proves the feature end-to-end: the catalogue is synchronized, each eligible group's
 stated address is enriched with the same rules as an event, and `GET /groups` answers a territory
 query.
 
@@ -74,7 +74,7 @@ psql "$DATABASE_URL" -c "
   FROM ingestion_scope s
   LEFT JOIN location_record l ON l.location_id = s.location_id
   LEFT JOIN geo_point g ON g.location_id = l.location_id
-  WHERE s.scope_kind = 'group' AND s.map_status = 'listed' AND s.retrieval_status = 'active'
+  WHERE s.scope_kind = 'group' AND s.map_status IN ('listed', 'unlisted') AND s.retrieval_status = 'active'
   LIMIT 10;"
 ```
 
@@ -167,7 +167,7 @@ pnpm check:dead
 pnpm check:cycles
 ```
 
-Expected: all green. The integration suite proves that only `listed`/`active` groups with a
+Expected: all green. The integration suite proves that only `listed` or `unlisted`/`active` groups with a
 current `reference_version` are returned, that paging neither duplicates nor omits a group, and
 that an address without a resolvable commune is excluded from commune criteria rather than
 approximated.
