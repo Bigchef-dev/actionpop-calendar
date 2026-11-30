@@ -93,7 +93,7 @@ describe('group territory listing', () => {
     expect(result.total).toBe(1);
   });
 
-  it('excludes unlisted, inactive, nameless and stale-version groups', async () => {
+  it('returns unlisted groups and excludes inactive, removed, nameless and stale-version groups', async () => {
     await seedGroup({ scopeId: 'listed', departmentCode: '69' });
     await seedGroup({ scopeId: 'unlisted', departmentCode: '69', mapStatus: 'unlisted' });
     await seedGroup({
@@ -110,7 +110,8 @@ describe('group territory listing', () => {
       { limit: 50, offset: 0 },
     );
 
-    expect(result.items.map((item) => item.id)).toEqual(['listed']);
+    expect(result.items.map((item) => item.id)).toEqual(['listed', 'unlisted']);
+    expect(result.total).toBe(2);
   });
 
   it('orders by published name and then identifier', async () => {

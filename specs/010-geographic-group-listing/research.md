@@ -93,8 +93,9 @@ rejected, an event requires `startTime`/`endTime` a group does not have.
 listing status, stated country). A separate, best-effort enrichment step then runs in the same
 cycle and:
 
-- selects the listed active groups whose attachment is absent, whose `reference_version` is not
-  the active version, or whose `enriched_at` is older than a staleness window (7 days);
+- selects the listed or unlisted active groups whose attachment is absent, whose
+  `reference_version` is not the active version, or whose `enriched_at` is older than a
+  staleness window (7 days);
 - reads each one's detail document and enriches its `location` with `enrichEventGeography`;
 - writes `country_code`, `department_code`, `commune_id`, `commune_name`, `department_name`,
   `reference_version`, `geographic_status`, `geographic_diagnostics` and `enriched_at` on
@@ -103,7 +104,7 @@ cycle and:
   `skipped`, `failed`), never throwing into the catalogue step.
 
 **Rationale**: The catalogue must never be lost because an enrichment read failed. Incremental
-selection keeps a 15-minute cycle cheap in steady state: the first run reads every listed group
+selection keeps a 15-minute cycle cheap in steady state: the first run reads every eligible group
 once, then only new, moved or stale ones. Counting outcomes satisfies FR-011 and SC-006.
 
 **Alternatives considered**: enriching inside the directory transaction — an upstream read
@@ -181,13 +182,16 @@ unknown identifiers, and the spec's edge cases require rejection.
 
 ## R8 — Eligibility rule
 
-**Decision**: A group is eligible when `scope_kind = 'group'`, `map_status = 'listed'`,
-`retrieval_status = 'active'` and `display_name IS NOT NULL`. Removed, inactive and unlisted
-groups never appear, even when their attachment matches.
+**Decision**: A group is eligible when `scope_kind = 'group'`,
+`map_status IN ('listed', 'unlisted')`, `retrieval_status = 'active'` and
+`display_name IS NOT NULL`. Removed and inactive groups never appear, even when their attachment
+matches.
 
-**Rationale**: The spec's second clarification and the existing directory vocabulary map
-exactly onto these columns. `display_name IS NOT NULL` enforces FR-004 (non-empty name) instead
-of inventing a fallback label.
+**Rationale**: The map directory is not an exhaustive action-group catalogue: verified active,
+certified groups with upcoming events are absent from `/carte/liste_groupes/` and only reach the
+registry through event payloads, as `unlisted`. Since retrieval already proves they are real
+groups, `map_status = 'unlisted'` must not disqualify them. `display_name IS NOT NULL` enforces
+FR-004 (non-empty name) instead of inventing a fallback label.
 
 **Alternatives considered**: include inactive groups with a status field — rejected by the
 clarification; include only groups with upcoming events — rejected, the read is a catalogue

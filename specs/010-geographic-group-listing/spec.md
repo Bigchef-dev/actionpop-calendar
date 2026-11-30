@@ -32,7 +32,7 @@ read, not an event read: it describes which groups are there, never what they or
 ### Session 2026-11-18
 
 - Q: How is a geographic area expressed, and how does a group belong to it? → A: The existing geographic rules apply unchanged (see [002](../002-geographic-enrichment/spec.md), [003](../003-icalendar-filtered-feed/spec.md), [008](../008-intercommunal-calendar/spec.md)): the area is expressed with `country`, `department`, commune (`insee_commune` / `commune_name`) and `epci` criteria, with the same identifier formats, AND across dimensions, OR within one parameter, and the same validation. A group belongs to the area through its own resolved administrative attachment (country, department, commune), established from its own stated location with the same reference rules used for events, and resolved against the active territory data version. Membership is never inferred from the events a group organizes.
-- Q: Which action groups are eligible for the listing? → A: Only groups the system publicly lists on the map and whose retrieval is active. Unlisted, inactive and removed groups are excluded, and their exclusion is counted.
+- Q: Which action groups are eligible for the listing? → A: Every group whose retrieval is active, whether the map directory lists it (`listed`) or it was only discovered through the event payloads it states (`unlisted`). The map directory is not an exhaustive catalogue of action groups: active groups missing from it are still real groups. Inactive and removed groups are excluded, and their exclusion is counted.
 - Q: What does each returned group carry besides `id` and `nom`? → A: Identity, published name, location context (country, department and commune when resolved, plus published coordinates when present) and the group's own calendar reference, so a consumer can present the group and link to its calendar without another lookup.
 
 ## User Scenarios & Testing _(mandatory)_
@@ -129,8 +129,8 @@ that repeated reads of an unchanged area are stable.
   existing ambiguity rule applies unchanged.
 - A group states a country that the requested French area cannot contain: it is never returned
   for that area.
-- A group is known but has stopped being publicly listed or active: it is excluded from the
-  listing and counted, with no silent inclusion.
+- A group is known but is explicitly inactive or has been removed from the directory: it is
+  excluded from the listing and counted, with no silent inclusion.
 - An area identifier is malformed or unknown in the active territory data: rejected as invalid,
   never answered as "no group".
 - Several area identifiers are supplied in one request: values inside one parameter combine
@@ -175,9 +175,9 @@ that repeated reads of an unchanged area are stable.
   diagnosable validation answer rather than answered broadly.
 - **FR-011**: A group whose administrative attachment cannot be established MUST be excluded
   from every area listing and counted as a data-quality gap, never placed by guesswork.
-- **FR-012**: Only groups that the system publicly lists on the map and whose retrieval is active
-  MUST be eligible; unlisted, inactive and removed groups MUST be excluded and their exclusion
-  MUST be observable.
+- **FR-012**: Groups whose retrieval is active MUST be eligible, whether the map directory lists
+  them or they were only discovered through event payloads (`unlisted`); inactive and removed
+  groups MUST be excluded and their exclusion MUST be observable.
 - **FR-013**: Each successful answer MUST state the area criteria and the territory data version
   it was computed against, as the existing geographic reads do.
 - **FR-014**: When the territory data or the EPCI membership needed to resolve an area is
@@ -229,8 +229,10 @@ that repeated reads of an unchanged area are stable.
 - The public read is unauthenticated, returns JSON, and is pageable with a default page size of
   50 and a maximum of 200; the exact path, paging mechanism and caching header belong to
   planning and to the contract file, and follow the other public reads of the project.
-- Only map-listed active groups are eligible; the directory already records both facts per group,
-  so eligibility needs no new source.
+- Active groups are eligible whether the map directory lists them or they were only discovered
+  through event payloads; the directory is not an exhaustive catalogue of action groups, so
+  `map_status = 'unlisted'` is not by itself a disqualifier. Inactive and removed groups are
+  excluded.
 - **Group attachment comes from the stated address**, exactly as for an event. The upstream group
   detail resource states the same `location` object as an event (`country`, `departement`,
   `city`, `zip`, `commune.name`, `coordinates`), so a group is enriched by the same rules, the

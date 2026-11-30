@@ -7,7 +7,8 @@
 # VPS, opens the same forward as scripts/dev-workers.sh, and points the refresh at
 # 127.0.0.1:<local port> using the credentials of the local DATABASE_URL.
 #
-#   pnpm dev:geo-refresh                 # dry check of the remote migration state
+#   pnpm dev:geo-refresh                 # load the reference (schema must be up to date)
+#   pnpm dev:geo-refresh --check         # only report the remote migration state
 #   pnpm dev:geo-refresh --migrate       # apply pending migrations, then refresh
 #   VPS_HOST=… VPS_USER=… pnpm dev:geo-refresh
 #
@@ -16,24 +17,25 @@
 set -euo pipefail
 
 usage() {
+  local status=${1:-2}
   cat >&2 <<'USAGE'
 usage: dev-geo-refresh.sh [options]
 
   --migrate      apply pending Prisma migrations on the remote database before refreshing
-  --check        stop after reporting the remote migration state (default when --migrate is absent)
+  --check        only report the remote migration state, write nothing
   -h, --help     show this help
 USAGE
-  exit 2
+  exit "$status"
 }
 
 APPLY_MIGRATIONS=0
-CHECK_ONLY=1
+CHECK_ONLY=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --migrate) APPLY_MIGRATIONS=1; CHECK_ONLY=0 ;;
     --check) CHECK_ONLY=1 ;;
-    -h | --help) usage ;;
-    *) printf 'unknown option: %s\n' "$1" >&2; usage ;;
+    -h | --help) usage 0 ;;
+    *) printf 'unknown option: %s\n' "$1" >&2; usage 2 ;;
   esac
   shift
 done
@@ -142,21 +144,34 @@ pnpm --filter @actionpop/core build >/dev/null
 pnpm --filter @actionpop/worker build >/dev/null
 
 printf 'Remote migration state:\n'
-if ! node scripts/prisma.mjs migrate status; then
+if ! status_output=$(node scripts/prisma.mjs migrate status 2>&1); then
+  printf '%s\n' "$status_output"
   printf 'the remote database is not reachable through the tunnel\n' >&2
   exit 1
 fi
+printf '%s\n' "$status_output"
 
-if [[ $APPLY_MIGRATIONS -eq 1 ]]; then
+pending=0
+if printf '%s' "$status_output" | grep -qi 'not yet been applied'; then pending=1; fi
+# A failed migration is reported by Prisma with its own wording and also blocks new ones.
+if printf '%s' "$status_output" | grep -qi 'failed migration'; then pending=1; fi
+
+if [[ $CHECK_ONLY -eq 1 ]]; then
+  printf '\nCheck only: no data was written.\n'
+  exit 0
+fi
+
+if [[ $pending -eq 1 ]]; then
+  if [[ $APPLY_MIGRATIONS -eq 0 ]]; then
+    cat >&2 <<'NOTE'
+
+The remote schema is not up to date. Resolve it first, then re-run:
+  pnpm dev:geo-refresh --migrate     # applies pending migrations, then loads the reference
+NOTE
+    exit 2
+  fi
   printf 'Applying pending migrations on the remote database…\n'
   node scripts/prisma.mjs migrate deploy
-elif [[ $CHECK_ONLY -eq 1 ]]; then
-  cat >&2 <<'NOTE'
-
-Dry run: no data was written. Re-run with --migrate to apply pending migrations and load
-the reference, or with neither flag once the remote schema is up to date.
-NOTE
-  exit 0
 fi
 
 printf 'Loading the geographic reference (communes, EPCI, postal codes, constituencies)…\n'

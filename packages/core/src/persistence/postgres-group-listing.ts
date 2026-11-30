@@ -44,7 +44,9 @@ export class PostgresGroupListing implements GroupListingReader {
     paging: GroupListingPaging,
   ): Promise<GroupListingResult> {
     const where = {
-      mapStatus: 'listed',
+      // `unlisted` groups are discovered through event payloads: the map directory does not
+      // list every action group, so an unlisted group that is still retrieved is eligible.
+      mapStatus: { in: ['listed', 'unlisted'] },
       displayName: { not: null },
       schedule: { is: { retrievalStatus: 'active' } },
       referenceVersion: criteria.referenceVersion,

@@ -109,7 +109,7 @@ Predicate set, all `AND`:
 
 ```text
 scope_kind = 'group'
-map_status = 'listed'
+map_status IN ('listed', 'unlisted')
 retrieval_status = 'active'
 display_name IS NOT NULL
 reference_version = <active version>
@@ -130,7 +130,7 @@ A `commune_name` resolving to zero communes yields an empty commune dimension an
 | Trigger                                 | Work                                                                                                     |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Catalogue synchronization (every cycle) | Registry only: identity, name, listing status, stated country                                            |
-| Enrichment step (every cycle)           | Listed active groups with no attachment, another `reference_version`, or `enriched_at` older than 7 days |
+| Enrichment step (every cycle)           | Listed or unlisted active groups with no attachment, another `reference_version`, or `enriched_at` older than 7 days |
 | Reference activation (operator)         | Nothing at activation; the next cycle re-enriches the stale groups                                       |
 | Detail read failure                     | Previous attachment kept, `failed` counted, retried next cycle                                           |
 | Group leaves the listing                | Excluded by the eligibility predicates, attachment untouched                                             |
@@ -152,4 +152,4 @@ corrupt event data.
 | Counter                               | Labels                                                                  |
 | ------------------------------------- | ----------------------------------------------------------------------- |
 | `actionpop_group_attachment_total`    | `outcome=resolved\|incomplete\|international\|invalid\|skipped\|failed` |
-| `actionpop_groups_unattached` (gauge) | none; listed active groups whose status is not `resolved`               |
+| `actionpop_groups_unattached` (gauge) | none; listed or unlisted active groups whose status is not `resolved`   |
