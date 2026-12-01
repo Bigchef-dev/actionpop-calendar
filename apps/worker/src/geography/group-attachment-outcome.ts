@@ -20,9 +20,10 @@ export interface GroupAttachmentRefresher {
 
 /** Reads one group's detail document; a `null` answer means the source does not know the group. */
 export interface GroupDetailSource {
-  fetchGroupDetail(
-    groupId: string,
-  ): Promise<{ readonly location?: ActionPopulaireLocation | null | undefined }>;
+  fetchGroupDetail(groupId: string): Promise<{
+    readonly location?: ActionPopulaireLocation | null | undefined;
+    readonly isCertified?: boolean | undefined;
+  }>;
 }
 
 /** One progress report every this many upstream reads: frequent enough to look alive. */

@@ -56,7 +56,8 @@ Successful identification of an area that holds no group is **not** a validation
 
 - Values inside one parameter combine with OR; distinct parameters combine with AND.
 - `certified` matches the group's stated certification exactly and does not narrow the area: it
-  never substitutes for a geographic criterion.
+  never substitutes for a geographic criterion. A group whose certification is unknown is
+  returned by neither `certified=true` nor `certified=false`.
 - `insee_commune` and `commune` are one dimension: their values union.
 - `commune_name` resolves to INSEE codes against the active geographic reference version with
   the same normalization as the event and calendar reads; resolved codes join the commune

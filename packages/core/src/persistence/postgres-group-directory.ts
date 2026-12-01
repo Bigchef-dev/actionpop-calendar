@@ -58,6 +58,8 @@ export async function synchronizeGroupDirectory(
       ON CONFLICT DO NOTHING
     `);
 
+    // Certification is not written here: the group detail resource is its only source of truth,
+    // and the catalogue field does not reflect it.
     await client.$executeRaw(Prisma.sql`
       UPDATE "action_group" AS group_row
       SET "display_name" = incoming."display_name",

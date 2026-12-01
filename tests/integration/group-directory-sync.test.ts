@@ -46,6 +46,26 @@ describe('map directory synchronisation', () => {
     expect(await catalogue.activeScopes()).toEqual(['group-listed']);
   });
 
+  it('leaves certification to the detail resource and never writes the catalogue field', async () => {
+    await catalogue.synchronize([
+      { id: 'group-certified', name: 'Certified', is_active: true, is_certified: true },
+      { id: 'group-plain', name: 'Plain', is_active: true, is_certified: false },
+    ]);
+
+    expect(await group('group-certified')).toMatchObject({ certified: null });
+    expect(await group('group-plain')).toMatchObject({ certified: null });
+
+    await harness.prisma.ingestionScope.update({
+      where: { scopeId: 'group-certified' },
+      data: { certified: true },
+    });
+    await catalogue.synchronize([
+      { id: 'group-certified', name: 'Certified', is_active: true, is_certified: false },
+    ]);
+
+    expect(await group('group-certified')).toMatchObject({ certified: true });
+  });
+
   it('marks a group absent from a complete directory as removed but keeps retrieving it', async () => {
     await catalogue.synchronize([{ id: 'group-listed', name: 'Listed', is_active: true }]);
     await catalogue.synchronize([{ id: 'group-other', name: 'Other', is_active: true }]);

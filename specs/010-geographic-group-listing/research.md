@@ -98,8 +98,9 @@ cycle and:
   staleness window (7 days);
 - reads each one's detail document and enriches its `location` with `enrichEventGeography`;
 - writes `country_code`, `department_code`, `commune_id`, `commune_name`, `department_name`,
-  `reference_version`, `geographic_status`, `geographic_diagnostics` and `enriched_at` on
-  `ingestion_scope`, in the same transaction as the group's `location_record` and point;
+  `reference_version`, `geographic_status`, `geographic_diagnostics`, `certified` (when the
+  detail states it) and `enriched_at` on `ingestion_scope`, in the same transaction as the
+  group's `location_record` and point;
 - logs and counts every outcome (`resolved`, `incomplete`, `international`, `invalid`,
   `skipped`, `failed`), never throwing into the catalogue step.
 

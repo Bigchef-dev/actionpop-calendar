@@ -22,6 +22,8 @@ export interface AttachmentWrite {
     readonly communeName?: string;
     readonly departmentName?: string;
   };
+  /** Certification stated by the detail resource; absent when it states none. */
+  readonly certified?: boolean;
 }
 
 /**
@@ -32,6 +34,10 @@ export interface AttachmentWrite {
  * only discoverable through the event payloads they state. Those groups are `unlisted` yet
  * retrieved, so they are enriched like a listed group. A removed group is no longer advertised
  * and is left out.
+ *
+ * A group whose certification was never learned is read once more: the detail is the only source
+ * that states it, and a group already attached but unknown would otherwise keep `certified NULL`
+ * forever. Once read, the value is stored and the group only returns through the staleness rule.
  */
 export async function selectAttachmentCandidates(
   client: RegistryClient,
@@ -49,6 +55,7 @@ export async function selectAttachmentCandidates(
         OR group_row."reference_version" IS DISTINCT FROM ${version}::text
         OR group_row."enriched_at" IS NULL
         OR group_row."enriched_at" < ${staleBefore}::timestamptz
+        OR group_row."certified" IS NULL
       )
     ORDER BY group_row."group_id" ASC
   `);
@@ -73,7 +80,8 @@ export async function persistAttachments(
           ${write.attachment.referenceVersion}::text,
           ${write.attachment.status}::text,
           ${JSON.stringify(write.attachment.diagnostics)}::jsonb,
-          ${new Date()}::timestamptz
+          ${new Date()}::timestamptz,
+          ${write.certified ?? null}::boolean
         )`,
       ),
     );
@@ -88,11 +96,12 @@ export async function persistAttachments(
         "reference_version" = incoming."reference_version",
         "geographic_status" = incoming."geographic_status",
         "geographic_diagnostics" = incoming."geographic_diagnostics",
-        "enriched_at" = incoming."enriched_at"
+        "enriched_at" = incoming."enriched_at",
+        "certified" = COALESCE(incoming."certified", group_row."certified")
       FROM (VALUES ${values}) AS incoming(
         "scope_id", "country_code", "commune_id", "commune_name", "department_code",
         "department_name", "reference_version", "geographic_status",
-        "geographic_diagnostics", "enriched_at"
+        "geographic_diagnostics", "enriched_at", "certified"
       )
       WHERE group_row."group_id" = incoming."scope_id"
     `);
