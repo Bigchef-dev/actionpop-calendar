@@ -25,7 +25,8 @@ after the whole response validates:
 
 1. For each entry: upsert the group scope with `display_name`, `map_status = is_active ? 'listed'
    : 'inactive'`, `retrieval_status = is_active ? 'active' : 'stopped_inactive'`, and
-   `discovery_source = 'directory'` only when the row is created.
+   `discovery_source = 'directory'` only when the row is created. `certified` is never written
+   here: the group detail resource is its only source.
 2. For every row currently `map_status IN ('listed', 'inactive')` whose identifier is absent from
    the response: `map_status = 'removed'`, `retrieval_status` unchanged.
 3. `first_observed_at`, `last_observed_at` and `discovery_source` are never overwritten by the

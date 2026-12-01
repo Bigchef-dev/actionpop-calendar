@@ -66,6 +66,12 @@ The existing `@@index([scopeKind, retrievalStatus])` and `@@index([mapStatus])` 
 
 `country_code` is kept whenever the address states one, in every state.
 
+**Certification** (`certified`) is read from the group detail resource (`isCertified`) and from
+nowhere else: the catalogue's `is_certified` does not reflect it, so the directory never writes
+this column. A group whose certification was never read stays `NULL`, is read once more by the
+enrichment step, and is excluded from both `certified=true` and `certified=false` readings until
+the detail states a value.
+
 ## 3. Group location (existing tables, new rows)
 
 `location_record` / `geo_point` gain one row per enriched group:

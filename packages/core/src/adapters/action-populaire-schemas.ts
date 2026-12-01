@@ -167,6 +167,11 @@ const groupDetailSchema = z
   .object({
     id: z.string().trim().min(1),
     name: z.string().trim().min(1),
+    /**
+     * Certification of the group. The catalogue states it too, but a group discovered from an
+     * event payload is absent from the catalogue, so the detail is its only source.
+     */
+    isCertified: z.boolean().optional(),
     location: locationSchema.nullable().optional(),
   })
   .strip();

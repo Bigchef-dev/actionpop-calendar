@@ -90,6 +90,7 @@ export class PostgresGroupAttachmentRefresher implements GroupAttachmentRefreshe
       writes.push({
         scopeId: candidate.scopeId,
         attachment: await this.describe(read.attachment, version, reference),
+        ...(read.certified === undefined ? {} : { certified: read.certified }),
       });
       locations.push({
         scopeId: candidate.scopeId,
@@ -114,7 +115,11 @@ export class PostgresGroupAttachmentRefresher implements GroupAttachmentRefreshe
     scopeId: string,
     version: string,
     reference: GeographicReferenceReader,
-  ): Promise<{ attachment: GroupAttachment; address?: GroupLocationInput['address'] } | null> {
+  ): Promise<{
+    attachment: GroupAttachment;
+    address?: GroupLocationInput['address'];
+    certified?: boolean;
+  } | null> {
     const detail = await this.source.fetchGroupDetail(scopeId);
     const attachment = groupAttachmentFromGeography(
       await enrichEventGeography(toRawLocationFields(detail.location), reference),
@@ -122,7 +127,11 @@ export class PostgresGroupAttachmentRefresher implements GroupAttachmentRefreshe
     if (attachment === undefined) return null;
 
     const address = groupAddressOf(detail.location);
-    return { attachment, ...(address === undefined ? {} : { address }) };
+    return {
+      attachment,
+      ...(address === undefined ? {} : { address }),
+      ...(detail.isCertified === undefined ? {} : { certified: detail.isCertified }),
+    };
   }
 
   /** Presentation names come from the same reference the identifiers were resolved against. */

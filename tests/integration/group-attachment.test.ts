@@ -68,8 +68,9 @@ class StubSource implements GroupDetailSource {
   }
 }
 
-function detail(location: unknown): unknown {
-  return { id: 'unused', name: 'Group', location };
+/** The upstream detail always states `isCertified`, so a fixture that omits it is unrealistic. */
+function detail(location: unknown, isCertified = false): unknown {
+  return { id: 'unused', name: 'Group', isCertified, location };
 }
 
 beforeEach(async () => {
@@ -262,6 +263,32 @@ describe('group geographic attachment from a stated address', () => {
     });
   });
 
+  it('records the certification a discovered group states in its detail', async () => {
+    const source = new StubSource();
+    source.details.set(
+      'group-certified-detail',
+      detail({ departement: '69', country: 'FR', commune: { name: 'Lyon' } }, true),
+    );
+    await harness.prisma.ingestionScope.create({
+      data: {
+        scopeId: 'group-certified-detail',
+        scopeKey: 'group-certified-detail',
+        scopeKind: 'group',
+        displayName: 'Group certified',
+        mapStatus: 'unlisted',
+        retrievalStatus: 'active',
+        discoverySource: 'event_payload',
+      },
+    });
+
+    await new PostgresGroupAttachmentRefresher(harness.prisma, source).refresh(VERSION);
+
+    const stored = await harness.prisma.ingestionScope.findUnique({
+      where: { scopeId: 'group-certified-detail' },
+    });
+    expect(stored).toMatchObject({ certified: true });
+  });
+
   it('does not attach a removed group', async () => {
     const source = new StubSource();
     source.details.set(
@@ -305,5 +332,37 @@ describe('group geographic attachment from a stated address', () => {
 
     expect(second.resolved).toBe(0);
     expect(second.failed).toBe(0);
+  });
+
+  it('reads once more a group attached before its certification was known', async () => {
+    const source = new StubSource();
+    source.details.set(
+      'group-unknown-certification',
+      detail({ departement: '69', country: 'FR', commune: { name: 'Lyon' } }, true),
+    );
+    await catalogue.synchronize([group('group-unknown-certification')]);
+    await harness.prisma.ingestionScope.update({
+      where: { scopeId: 'group-unknown-certification' },
+      data: {
+        communeId: '69123',
+        departmentCode: '69',
+        countryCode: 'FR',
+        geographicStatus: 'resolved',
+        referenceVersion: VERSION,
+        enrichedAt: new Date(),
+        certified: null,
+      },
+    });
+    const refresher = new PostgresGroupAttachmentRefresher(harness.prisma, source);
+
+    const outcome = await refresher.refresh(VERSION);
+    const stored = await harness.prisma.ingestionScope.findUnique({
+      where: { scopeId: 'group-unknown-certification' },
+    });
+    const second = await refresher.refresh(VERSION);
+
+    expect(outcome.resolved).toBe(1);
+    expect(stored).toMatchObject({ certified: true });
+    expect(second.resolved).toBe(0);
   });
 });
