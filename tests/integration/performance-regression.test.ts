@@ -14,7 +14,8 @@ import { startIntegrationPostgres } from './postgres-setup.js';
  */
 const BASELINE_PATH = fileURLToPath(new URL('./performance-baseline.json', import.meta.url));
 const ROWS = 2000;
-const ITERATIONS = 15;
+const ITERATIONS = 20;
+const WARMUP_ITERATIONS = 3;
 
 const harness = await startIntegrationPostgres({ schema: 'test_performance_regression' });
 
@@ -38,53 +39,65 @@ afterAll(async () => {
   await harness.stop();
 });
 
+type Samples = Record<'groups' | 'events' | 'schedules' | 'search', number[]>;
+
+function emptySamples(): Samples {
+  return { groups: [], events: [], schedules: [], search: [] };
+}
+
+async function sampleOnce(samples: Samples): Promise<void> {
+  let started = performance.now();
+  await harness.prisma.actionGroup.findMany({
+    where: {
+      mapStatus: 'listed',
+      referenceVersion: 'v1',
+      departmentCode: '69',
+      schedule: { is: { retrievalStatus: 'active' } },
+    },
+    take: 50,
+    orderBy: { displayName: 'asc' },
+    select: {
+      groupId: true,
+      displayName: true,
+      location: { select: { latitude: true, longitude: true } },
+    },
+  });
+  samples.groups.push(performance.now() - started);
+
+  started = performance.now();
+  await harness.prisma.eventRecord.findMany({
+    where: { departmentCode: '69', endTime: { gte: new Date(0) } },
+    take: 50,
+    orderBy: { startTime: 'asc' },
+    select: { sourceEventId: true, location: { select: { latitude: true, longitude: true } } },
+  });
+  samples.events.push(performance.now() - started);
+
+  started = performance.now();
+  await activeScopes(harness.prisma);
+  samples.schedules.push(performance.now() - started);
+
+  started = performance.now();
+  await harness.prisma.actionGroup.findMany({
+    where: { displayName: { contains: 'Perf group 1' } },
+    take: 20,
+    select: { groupId: true, displayName: true },
+  });
+  samples.search.push(performance.now() - started);
+}
+
 async function percentile95(): Promise<Record<string, number>> {
-  const samples = {
-    groups: [] as number[],
-    events: [] as number[],
-    schedules: [] as number[],
-    search: [] as number[],
-  };
-  for (let index = 0; index < ITERATIONS; index += 1) {
-    let started = performance.now();
-    await harness.prisma.actionGroup.findMany({
-      where: {
-        mapStatus: 'listed',
-        referenceVersion: 'v1',
-        departmentCode: '69',
-        schedule: { is: { retrievalStatus: 'active' } },
-      },
-      take: 50,
-      orderBy: { displayName: 'asc' },
-      select: {
-        groupId: true,
-        displayName: true,
-        location: { select: { latitude: true, longitude: true } },
-      },
-    });
-    samples.groups.push(performance.now() - started);
-
-    started = performance.now();
-    await harness.prisma.eventRecord.findMany({
-      where: { departmentCode: '69', endTime: { gte: new Date(0) } },
-      take: 50,
-      orderBy: { startTime: 'asc' },
-      select: { sourceEventId: true, location: { select: { latitude: true, longitude: true } } },
-    });
-    samples.events.push(performance.now() - started);
-
-    started = performance.now();
-    await activeScopes(harness.prisma);
-    samples.schedules.push(performance.now() - started);
-
-    started = performance.now();
-    await harness.prisma.actionGroup.findMany({
-      where: { displayName: { contains: 'Perf group 1' } },
-      take: 20,
-      select: { groupId: true, displayName: true },
-    });
-    samples.search.push(performance.now() - started);
+  // The first pass pays pool, plan-cache and JIT warm-up; sampling it would report
+  // cold-start latency in the tail instead of the steady state the gate targets.
+  for (let index = 0; index < WARMUP_ITERATIONS; index += 1) {
+    await sampleOnce(emptySamples());
   }
+
+  const samples = emptySamples();
+  for (let index = 0; index < ITERATIONS; index += 1) {
+    await sampleOnce(samples);
+  }
+
   const p95 = (values: number[]) => {
     const sorted = [...values].sort((left, right) => left - right);
     return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1)] ?? 0;
