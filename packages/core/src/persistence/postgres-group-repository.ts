@@ -1,5 +1,3 @@
-import { Prisma } from '@prisma/client';
-
 import type { GroupCatalogueEntry } from '../adapters/action-populaire-schemas.js';
 import type { ObservedGroup } from '../groups/observed-groups.js';
 import {
@@ -7,17 +5,9 @@ import {
   type GroupRegistrationOutcome,
 } from './postgres-group-discovery.js';
 import { countGroupScopes, findGroupScope } from './postgres-group-queries.js';
+import type { GroupRegistryCounts, RegistryClient } from './postgres-group-types.js';
 
-export type RegistryClient = Prisma.TransactionClient;
-
-export interface GroupRegistryCounts {
-  readonly active: number;
-  readonly pending: number;
-  readonly unlisted: number;
-  readonly stopped: number;
-  /** Listed active groups whose position could not be attached to a commune. */
-  readonly unattached: number;
-}
+export type { GroupRegistryCounts, RegistryClient } from './postgres-group-types.js';
 
 /** Published group identity and catalogue; scheduling state is not stored here. */
 export class GroupRepository {

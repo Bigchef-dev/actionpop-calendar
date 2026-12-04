@@ -57,8 +57,8 @@ describe('parseRuntimeConfig', () => {
 
   it('defaults the worker concurrency to 2 and reads it from the environment', () => {
     expect(
-      parseRuntimeConfig({ REDIS_URL: 'redis://localhost:6379' }, 'worker').ingestion
-        .workerConcurrency,
+      parseRuntimeConfig({ REDIS_URL: 'redis://localhost:6379' }, 'worker', emptyConfigRoot())
+        .ingestion.workerConcurrency,
     ).toBe(2);
     expect(
       parseRuntimeConfig(

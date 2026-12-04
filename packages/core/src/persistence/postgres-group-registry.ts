@@ -1,17 +1,14 @@
 import type { GroupCatalogueEntry } from '../adapters/action-populaire-schemas.js';
 import type { ObservedGroup } from '../groups/observed-groups.js';
 import type { ScopeKind } from '../scopes/scope-kind.js';
-import {
-  GroupRepository,
-  type GroupRegistryCounts,
-  type RegistryClient,
-} from './postgres-group-repository.js';
+import { GroupRepository } from './postgres-group-repository.js';
+import type { GroupRegistryCounts, RegistryClient } from './postgres-group-types.js';
 import type { GroupRegistrationOutcome } from './postgres-group-discovery.js';
 import { ScopeScheduleRepository } from './postgres-scope-schedule-repository.js';
 import type { ScopeIdLookup } from './postgres-scope-schedule-repository.js';
 import type { ActiveScope } from './postgres-scope-queries.js';
 
-export type { GroupRegistryCounts, RegistryClient } from './postgres-group-repository.js';
+export type { GroupRegistryCounts, RegistryClient } from './postgres-group-types.js';
 export type { ScopeIdLookup } from './postgres-scope-schedule-repository.js';
 
 /**

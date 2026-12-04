@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { currentMonthTimestamp } from './ical-fixture';
+
 const EPCI_ID = '200000001';
 const EPCI_LABEL = 'Métropole du Grand Exemple';
 
@@ -34,9 +36,9 @@ function ical(events: readonly { id: string; summary: string }[]): string {
     lines.push(
       'BEGIN:VEVENT',
       `UID:${event.id}@actionpop-calendar`,
-      'DTSTAMP:20261101T120000Z',
-      'DTSTART:20261105T100000Z',
-      'DTEND:20261105T110000Z',
+      `DTSTAMP:${currentMonthTimestamp(8)}`,
+      `DTSTART:${currentMonthTimestamp(10)}`,
+      `DTEND:${currentMonthTimestamp(11)}`,
       `SUMMARY:${event.summary}`,
       'END:VEVENT',
     );

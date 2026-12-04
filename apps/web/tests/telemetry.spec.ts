@@ -1,5 +1,7 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
 
+import { currentMonthTimestamp } from './ical-fixture';
+
 const COMMUNE = {
   kind: 'commune',
   id: '35238',
@@ -18,9 +20,9 @@ function ical(summaries: readonly string[]): string {
     lines.push(
       'BEGIN:VEVENT',
       `UID:event-${index}@actionpop-calendar`,
-      'DTSTAMP:20261101T120000Z',
-      'DTSTART:20261105T100000Z',
-      'DTEND:20261105T110000Z',
+      `DTSTAMP:${currentMonthTimestamp(8)}`,
+      `DTSTART:${currentMonthTimestamp(10)}`,
+      `DTEND:${currentMonthTimestamp(11)}`,
       `SUMMARY:${summary}`,
       'END:VEVENT',
     );
@@ -38,7 +40,10 @@ interface MockOptions {
 async function mockApi(page: Page, options: MockOptions = {}): Promise<void> {
   await page.route('**/search/subjects**', async (route) => {
     await route.fulfill({
-      json: answer(options.searchResults ?? [COMMUNE], new URL(route.request().url()).searchParams.get('q') ?? ''),
+      json: answer(
+        options.searchResults ?? [COMMUNE],
+        new URL(route.request().url()).searchParams.get('q') ?? '',
+      ),
     });
   });
   await page.route('**/calendar.ics**', async (route) => {
