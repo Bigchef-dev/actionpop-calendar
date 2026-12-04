@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 
 import type { GroupCatalogueEntry } from '../adapters/action-populaire-schemas.js';
 import { normalizeScopeIdentity } from '../groups/observed-groups.js';
-import type { GroupRegistryCounts, RegistryClient } from './postgres-group-registry.js';
+import type { GroupRegistryCounts, RegistryClient } from './postgres-group-types.js';
 
 export async function activeGroupScopeIds(client: RegistryClient): Promise<readonly string[]> {
   const rows = await client.$queryRaw<{ group_id: string }[]>(Prisma.sql`
