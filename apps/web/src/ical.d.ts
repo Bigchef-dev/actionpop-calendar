@@ -24,5 +24,10 @@ declare module 'ical.js' {
     getAllProperties(): IcalProperty[];
   }
 
+  // The package's ESM build only exposes the namespace object as its default export;
+  // named imports type-check but fail to bundle, so values are imported through it.
+  const ICAL: { parse: typeof parse; Component: typeof Component };
+
+  export default ICAL;
   export { parse, Component };
 }

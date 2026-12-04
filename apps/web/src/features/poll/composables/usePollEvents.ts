@@ -1,5 +1,5 @@
 import { ref, watch, type Ref } from 'vue'
-import { parse, Component } from 'ical.js'
+import ICAL from 'ical.js'
 import type { AgendaConfig } from '../legacy-agendas'
 import { LEGACY_CALDAV_BASE } from '../legacy-agendas'
 import { readDateValue, readText } from '../../calendar/utils/ical-values'
@@ -22,7 +22,7 @@ async function fetchAgendaEvents(agenda: AgendaConfig, date: Date): Promise<Poll
   const res = await fetch(feedUrl)
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const icsText = await res.text()
-  const comp = new Component(parse(icsText))
+  const comp = new ICAL.Component(ICAL.parse(icsText))
   const vevents = comp.getAllSubcomponents('vevent')
 
   const targetDay = new Date(date)

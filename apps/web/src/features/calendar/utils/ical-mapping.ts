@@ -1,4 +1,4 @@
-import { Component, parse } from 'ical.js';
+import ICAL from 'ical.js';
 
 import type { CalendarEvent } from '../../../types';
 import {
@@ -19,9 +19,9 @@ export interface ParsedCalendar {
 
 /** Parses a calendar document into the events the experience displays. Never throws. */
 export function parseCalendar(icsText: string): ParsedCalendar {
-  let root: InstanceType<typeof Component>;
+  let root: InstanceType<typeof ICAL.Component>;
   try {
-    root = new Component(parse(icsText));
+    root = new ICAL.Component(ICAL.parse(icsText));
   } catch {
     return { events: [], dropped: 0 };
   }
@@ -78,7 +78,7 @@ export function parseCalendar(icsText: string): ParsedCalendar {
   return { events, dropped };
 }
 
-function occurrenceKey(component: InstanceType<typeof Component>, date: Date): string {
+function occurrenceKey(component: InstanceType<typeof ICAL.Component>, date: Date): string {
   const uid = readText(component.getFirstPropertyValue('uid')) ?? '';
   return `${uid}::${date.toISOString()}`;
 }
